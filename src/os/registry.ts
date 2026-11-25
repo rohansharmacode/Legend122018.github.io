@@ -1,8 +1,10 @@
 /*
- * The app registry. The shell, the launcher and the command line all read this list.
+ * The app registry. The shell, the Menu and the Console all read this list.
  * Each load() is a dynamic import, so every app ships as its own chunk.
  * Titles are the plain names a visitor reads everywhere: dock, desktop, Menu, Help and window
  * titles. Mnemonics are the desk tags shown beside them. The ids are the folder names.
+ * The content windows (Competitions, Experience, Files, Reader) ask for 800px of height:
+ * on a laptop they open as tall as the room above the dock, so no row hides below them.
  * This file is shared. Do not change it without telling every coder.
  */
 import type { AppDefinition, AppId } from './types';
@@ -28,7 +30,7 @@ export const registry: readonly AppDefinition[] = [
     id: 'files',
     title: 'Files',
     mnemonic: 'CAB',
-    defaultSize: { width: 560, height: 520 },
+    defaultSize: { width: 560, height: 800 },
     minSize: { width: 320, height: 260 },
     load: () => import('./apps/files/index'),
   },
@@ -36,7 +38,7 @@ export const registry: readonly AppDefinition[] = [
     id: 'viewer',
     title: 'Reader',
     mnemonic: 'LST',
-    defaultSize: { width: 640, height: 520 },
+    defaultSize: { width: 640, height: 800 },
     minSize: { width: 320, height: 240 },
     load: () => import('./apps/viewer/index'),
   },
@@ -44,7 +46,7 @@ export const registry: readonly AppDefinition[] = [
     id: 'results',
     title: 'Competitions',
     mnemonic: 'TAPE',
-    defaultSize: { width: 720, height: 520 },
+    defaultSize: { width: 720, height: 800 },
     minSize: { width: 360, height: 260 },
     load: () => import('./apps/results/index'),
   },
@@ -52,7 +54,8 @@ export const registry: readonly AppDefinition[] = [
     id: 'experience',
     title: 'Experience',
     mnemonic: 'SEAT',
-    defaultSize: { width: 720, height: 520 },
+    // Wide enough that each role summary takes few lines and all seven roles fit at 1440x900.
+    defaultSize: { width: 880, height: 800 },
     minSize: { width: 360, height: 260 },
     load: () => import('./apps/experience/index'),
   },

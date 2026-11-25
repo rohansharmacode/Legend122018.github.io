@@ -6,6 +6,7 @@ import {
   figureRows,
   linkLabel,
   resolveTarget,
+  splitLinks,
   splitStatus,
 } from './resolve';
 
@@ -85,6 +86,26 @@ describe('resolveTarget', () => {
       expect(target.message.length).toBeLessThan(120);
       expect(target.message).not.toContain('\n');
     }
+  });
+});
+
+describe('splitLinks', () => {
+  it('cuts a line into text and web addresses', () => {
+    expect(splitLinks('GitHub    https://github.com/x')).toEqual([
+      { text: 'GitHub    ' },
+      { text: 'https://github.com/x', href: 'https://github.com/x' },
+    ]);
+    expect(splitLinks('see https://a.example and https://b.example.')).toEqual([
+      { text: 'see ' },
+      { text: 'https://a.example', href: 'https://a.example' },
+      { text: ' and ' },
+      { text: 'https://b.example.', href: 'https://b.example.' },
+    ]);
+  });
+
+  it('leaves a line with no address, the email address included, as plain text', () => {
+    expect(splitLinks('Email     someone@example.com')).toEqual([{ text: 'Email     someone@example.com' }]);
+    expect(splitLinks('')).toEqual([{ text: '' }]);
   });
 });
 

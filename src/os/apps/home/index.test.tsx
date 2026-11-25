@@ -4,6 +4,7 @@ import { featuredProjects, headlineResults, identity } from '../../../content/si
 import { getApp } from '../../registry';
 import { renderApp } from '../../testing';
 import { DEMO_LABELS } from '../../shared/copy';
+import { EDUCATION_PATH } from '../../shared/deskTree';
 import { watchlist } from '../../shared/instruments';
 import { PROJECTS_ARGS } from '../../shared/words';
 import HomeApp from './index';
@@ -17,12 +18,18 @@ afterEach(() => {
 });
 
 describe('Summary', () => {
-  it('shows the name, the headline, a quiet hint and the four lead results', () => {
+  it('shows the name, the headline, the bio, the four lead results and a line on keys', () => {
     renderApp(HomeApp);
     expect(screen.getByRole('heading', { name: getApp('home').title })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: identity.name })).toBeInTheDocument();
     expect(screen.getByText(identity.headline)).toBeInTheDocument();
-    expect(screen.getByText('Open more sections from the labelled dock below.')).toBeInTheDocument();
+    expect(screen.getByText(identity.shortBio)).toBeInTheDocument();
+    expect(screen.queryByText('Open more sections from the labelled dock below.')).toBeNull();
+    expect(
+      screen.getByText((_, element) =>
+        element?.textContent === 'Ctrl+K opens the Menu. Help, in the top bar, lists every key.',
+      ),
+    ).toBeInTheDocument();
     const results = within(screen.getByRole('list', { name: 'Results' }));
     expect(results.getAllByRole('listitem')).toHaveLength(headlineResults.length);
     for (const result of headlineResults) {
@@ -55,16 +62,31 @@ describe('Summary', () => {
     expect(os.openApp).toHaveBeenCalledTimes(demos.length);
   });
 
-  it('holds Projects: every project with its code, a name button and the headline figure', () => {
+  it('puts the bio right under the headline, before the results', () => {
+    renderApp(HomeApp);
+    const headline = screen.getByText(identity.headline);
+    const bio = screen.getByText(identity.shortBio);
+    const results = screen.getByRole('list', { name: 'Results' });
+    expect(headline.nextElementSibling).toBe(bio);
+    expect(bio.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens the education file from the Grades button beside the course', () => {
+    const { os } = renderApp(HomeApp);
+    fireEvent.click(screen.getByRole('button', { name: 'Grades' }));
+    expect(os.openApp).toHaveBeenCalledWith('viewer', { path: EDUCATION_PATH });
+  });
+
+  it('holds Projects: every project with a name button, the headline figure and its code', () => {
     renderApp(HomeApp);
     const book = within(screen.getByRole('region', { name: 'Projects BOOK' }));
     const table = book.getByRole('table', {
       name: `${watchlist.length} projects. Select a name for details.`,
     });
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Code',
       'Project',
       'Headline',
+      'Code',
     ]);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(watchlist.length);

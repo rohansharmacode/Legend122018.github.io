@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { getProject, identity, projects } from '../../../content/site';
+import { getProject, identity, links as siteLinks, projects } from '../../../content/site';
 import { getApp } from '../../registry';
 import { renderApp } from '../../testing';
 import ViewerApp from './index';
@@ -106,6 +106,19 @@ describe('Reader: a text file', () => {
     expect(screen.getByRole('heading', { name: 'contact.txt' })).toBeInTheDocument();
     expect(screen.getByText(new RegExp(identity.email))).toBeInTheDocument();
     expect(os.setTitle).toHaveBeenLastCalledWith(windowId, 'contact.txt');
+  });
+
+  it('makes each web address a real link that opens in a new tab, and keeps the email as text', () => {
+    renderApp(ViewerApp, { args: { path: 'contact.txt' } });
+    const links = screen.getAllByRole('link');
+    const hrefs = links.map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(
+      ['github', 'linkedin'].map((id) => siteLinks.find((link) => link.id === id)?.href),
+    );
+    for (const link of links) {
+      expect(link).toHaveAttribute('target', '_blank');
+    }
+    expect(screen.queryByRole('link', { name: new RegExp(identity.email) })).toBeNull();
   });
 });
 

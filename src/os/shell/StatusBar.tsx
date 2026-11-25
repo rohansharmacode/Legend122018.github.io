@@ -66,23 +66,26 @@ const ITEMS = tickerOnly();
 /**
  * The ticker. Without motion it is a still row with a "Next result" button.
  * With motion allowed it steps on one item every four seconds and can be paused.
- * While it is paused "Next result" is there too.
+ * "Next result" is always there, so nothing in the bar moves when the ticker is paused.
  * The moving row is hidden from screen readers. They get a plain list, read once.
+ * Each cell carries its full sentence as a tooltip, for the short labels such as MAX DD.
  */
 function Board({ reducedMotion }: { reducedMotion: boolean }) {
   const [offset, setOffset] = useState(0);
   const [paused, setPaused] = useState(false);
-  // With nothing left to step to, the ticker stays still and needs no pause button.
-  const canRun = !reducedMotion && ITEMS.length > CELLS;
+  // With nothing left to step to, the ticker stays still and needs no buttons.
+  const canStep = ITEMS.length > CELLS;
+  const canRun = !reducedMotion && canStep;
   const running = canRun && !paused;
 
+  // A new step after each change, so "Next result" while running gives a full four seconds.
   useEffect(() => {
     if (!running) {
       return;
     }
-    const timer = setInterval(() => setOffset((value) => value + 1), STEP_MS);
-    return () => clearInterval(timer);
-  }, [running]);
+    const timer = setTimeout(() => setOffset((value) => value + 1), STEP_MS);
+    return () => clearTimeout(timer);
+  }, [running, offset]);
 
   return (
     <div className="os-board">
@@ -90,6 +93,7 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
         {boardCells(ITEMS, offset, CELLS).map((item) => (
           <span
             key={item.label}
+            title={item.detail}
             // Nothing fades in at load. Only an item that steps on later does.
             className={offset > 0 ? 'os-board__cell os-board__cell--step' : 'os-board__cell'}
           >
@@ -104,15 +108,19 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
         ))}
       </ul>
       {canRun ? (
-        <button type="button" className="btn" onClick={() => setPaused((value) => !value)}>
+        <button
+          type="button"
+          className="btn os-board__toggle"
+          onClick={() => setPaused((value) => !value)}
+        >
           {paused ? 'Play ticker' : 'Pause ticker'}
         </button>
       ) : null}
-      {running ? null : (
+      {canStep ? (
         <button type="button" className="btn" onClick={() => setOffset((value) => value + 1)}>
           Next result
         </button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -166,7 +174,7 @@ export function StatusBar(props: StatusBarProps) {
           Light
         </button>
       </div>
-      <button type="button" className="btn" onClick={onPlain}>
+      <button type="button" className="btn" title="Every section on one page" onClick={onPlain}>
         Plain view
       </button>
       <button type="button" className="btn" onClick={onContact}>

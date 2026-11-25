@@ -74,23 +74,37 @@ async function inSummaryView(page: Page, target: Locator): Promise<boolean> {
   );
 }
 
-/** The checks of the first screen, at any size. */
-async function expectFirstScreen(page: Page): Promise<void> {
+/**
+ * The checks of the first screen, at any size. The bio sits under the headline, so on a
+ * short screen the demo buttons may be below the edge: the dock has them too, and a
+ * "More below" fade says so.
+ */
+async function expectFirstScreen(page: Page, demos = true): Promise<void> {
   await expect(windows(page)).toHaveCount(1);
   const sheet = summary(page);
   await expect(sheet).toHaveAttribute('data-focused', 'true');
-  for (const target of [
+  const targets = [
     sheet.getByRole('heading', { name: identity.name }),
     sheet.getByText(identity.headline),
+    sheet.getByText(identity.shortBio),
     sheet.getByText(identity.email, { exact: true }),
     sheet.getByRole('button', { name: 'Copy address' }),
     sheet.getByRole('link', { name: 'Email' }),
-    sheet.getByRole('button', { name: 'Orbit sketch' }),
-    sheet.getByRole('button', { name: 'Market maker demo' }),
-    sheet.getByRole('button', { name: 'Chess demo' }),
-  ]) {
+  ];
+  if (demos) {
+    targets.push(
+      sheet.getByRole('button', { name: 'Orbit sketch' }),
+      sheet.getByRole('button', { name: 'Market maker demo' }),
+      sheet.getByRole('button', { name: 'Chess demo' }),
+    );
+  }
+  for (const target of targets) {
     expect(await inSummaryView(page, target)).toBe(true);
   }
+  const overflows = await sheet
+    .locator('.os-window__body')
+    .evaluate((body) => body.scrollHeight - body.clientHeight > 8);
+  await expect(sheet.locator('.os-window__more')).toHaveCount(overflows ? 1 : 0);
   const results = await sheet.getByRole('list', { name: 'Results' }).getByRole('listitem').all();
   expect(results).toHaveLength(4);
   for (const result of results) {
@@ -112,7 +126,17 @@ test.describe('desk at load', () => {
     const sheet = summary(page);
     // Appendix C: 220, 16 in the workspace, so 52 on the page.
     expect(await box(sheet)).toEqual({ x: 220, y: 52, width: 1000, height: 752 });
-    await expect(sheet.getByText('Open more sections from the labelled dock below.')).toBeVisible();
+    await expect(sheet.getByText('Open more sections from the labelled dock below.')).toHaveCount(0);
+    // Everything fits at 1440x900: Course, Current work and the line on keys, with no fade.
+    expect(await inSummaryView(page, sheet.getByText('Current work'))).toBe(true);
+    expect(await inSummaryView(page, sheet.getByText('opens the Menu.', { exact: false }))).toBe(true);
+    await expect(sheet.locator('.os-window__more')).toHaveCount(0);
+    // Project names are in the text colour. Lemon is for the figures and the one primary button.
+    const nameColour = await sheet
+      .getByRole('button', { name: 'Orbit', exact: true })
+      .evaluate((element) => getComputedStyle(element).color);
+    expect(nameColour).toBe('rgb(233, 237, 245)');
+    await expect(sheet.locator('.home-watch thead th')).toHaveText(['Project', 'Headline', 'Code']);
     await expect(sheet.getByRole('heading', { name: 'Projects BOOK' })).toBeVisible();
     await expect(sheet.getByRole('button', { name: 'Plain view' })).toHaveCount(0);
     // Projects is the right column.
@@ -148,17 +172,26 @@ test.describe('desk at load', () => {
     await snap(page, 'desk-1440x900');
   });
 
-  for (const [width, height, rect] of [
-    [1440, 780, { x: 220, y: 52, width: 1000, height: 632 }],
-    [1280, 800, { x: 140, y: 52, width: 1000, height: 652 }],
-    [1024, 768, { x: 124, y: 52, width: 884, height: 620 }],
+  for (const [width, height, rect, demos] of [
+    [1440, 780, { x: 220, y: 52, width: 1000, height: 632 }, true],
+    [1280, 800, { x: 140, y: 52, width: 1000, height: 652 }, true],
+    [1024, 768, { x: 124, y: 52, width: 884, height: 620 }, false],
   ] as const) {
-    test(`shows the whole first screen at ${width}x${height} without scrolling`, async ({ page }) => {
+    test(`shows the first screen at ${width}x${height}, and says when more is below`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openDesk(page);
       await fontsReady(page);
-      await expectFirstScreen(page);
+      await expectFirstScreen(page, demos);
       expect(await box(summary(page))).toEqual(rect);
+      await expect(summary(page).locator('.os-window__more')).toHaveText('More below');
+      // The fade goes once the visitor scrolls to the end.
+      await summary(page)
+        .locator('.os-window__body')
+        .evaluate((body) => body.scrollTo(0, body.scrollHeight));
+      await expect(summary(page).locator('.os-window__more')).toHaveCount(0);
+      await summary(page)
+        .locator('.os-window__body')
+        .evaluate((body) => body.scrollTo(0, 0));
       await snap(page, `desk-${width}x${height}`);
     });
   }
@@ -203,6 +236,7 @@ test.describe('top bar', () => {
     await expect(bar.getByRole('heading', { level: 1, name: 'RS DESK' })).toBeVisible();
     await expect(bar.getByRole('button')).toHaveText([
       'Pause ticker',
+      'Next result',
       'Reset desk',
       'Dark',
       'Light',
@@ -213,7 +247,8 @@ test.describe('top bar', () => {
     await expect(bar.getByRole('group', { name: 'Theme' })).toBeVisible();
     await expect(bar.getByText(/SESSION|TICK|SND|CRT/)).toHaveCount(0);
     await expect(bar.locator('.os-board__cell:visible')).toHaveCount(2);
-    await expect(bar.getByText(/^\d\d:\d\d$/)).toBeVisible();
+    // The clock is the first item to go when room runs out: hidden at 1440, shown from 1520.
+    await expect(bar.getByText(/^\d\d:\d\d$/)).toBeHidden();
     // The ticker leaves out the four results on the Summary tiles.
     await expect(bar.getByRole('list', { name: 'Results' }).getByRole('listitem')).toHaveCount(6);
     // Contact opens the Contact window.
@@ -251,14 +286,43 @@ test.describe('top bar', () => {
     await expect(page.locator('.os-board__cell:visible')).toHaveCount(1);
   });
 
-  test('fits at 1280x800 with the clock and two ticker cells', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await openDesk(page);
-    await expect(page.locator('.os-bar__clock')).toBeVisible();
-    await expect(page.locator('.os-board__cell:visible')).toHaveCount(2);
-    const clipped = await page.locator('.os-bar').evaluate((bar) => bar.scrollWidth > bar.clientWidth);
-    expect(clipped).toBe(false);
-  });
+  for (const [width, clock] of [
+    [1024, false],
+    [1280, false],
+    [1440, false],
+    [1600, true],
+  ] as const) {
+    test(`at ${width} wide nothing in the bar moves or clips when the ticker is paused`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setViewportSize({ width, height: 800 });
+      await openDesk(page);
+      await fontsReady(page);
+      const bar = page.locator('.os-bar');
+      const places = () =>
+        bar.evaluate((element) =>
+          [...element.querySelectorAll('button, .os-bar__clock')]
+            .filter((item) => (item as HTMLElement).offsetParent !== null)
+            .map((item) => {
+              const rect = item.getBoundingClientRect();
+              return [Math.round(rect.left), Math.round(rect.right)];
+            }),
+        );
+      const clipped = () => bar.evaluate((element) => element.scrollWidth > element.clientWidth);
+      const running = await places();
+      expect(await clipped()).toBe(false);
+      await page.getByRole('button', { name: 'Pause ticker' }).click();
+      await expect(page.getByRole('button', { name: 'Play ticker' })).toBeVisible();
+      expect(await places()).toEqual(running);
+      expect(await clipped()).toBe(false);
+      await expect(page.locator('.os-bar__clock')).toBeVisible({ visible: clock });
+      await expect(page.locator('.os-board__cell:visible')).toHaveCount(width >= 1280 ? 2 : 1);
+      // The labels are never cut short.
+      const cut = await bar.evaluate((element) =>
+        [...element.querySelectorAll('.os-board__label')].some((label) => label.scrollWidth > label.clientWidth),
+      );
+      expect(cut).toBe(false);
+    });
+  }
 });
 
 test.describe('dock', () => {
@@ -269,15 +333,15 @@ test.describe('dock', () => {
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
     expect(names).toEqual([
       'Menu',
-      'Summary, TS, running',
-      'Competitions, TAPE',
-      'Experience, SEAT',
-      'Contact, MAIL',
-      'Market maker, MM',
-      'Chess, CHESS',
-      'Orbit, ORB',
-      'Console, CLI',
-      'Files, CAB',
+      'Summary, running',
+      'Competitions',
+      'Experience',
+      'Contact',
+      'Market maker',
+      'Chess',
+      'Orbit',
+      'Console',
+      'Files',
     ]);
     // Every label is on show, with no hover.
     await expect(dock(page).locator('.os-dock__label')).toHaveText([
@@ -349,7 +413,7 @@ test.describe('dock', () => {
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('textbox', { name: 'Type a word' })).toBeFocused();
     await expect(menu.getByRole('navigation', { name: 'Sections' }).getByRole('button')).toHaveCount(
-      DOCK_APPS.length + 3,
+      DOCK_APPS.length + 7,
     );
     // Anchored 16 pixels above the dock, in the centre.
     const frame = await box(menu);
@@ -365,6 +429,7 @@ test.describe('dock', () => {
     await page.keyboard.type('res');
     await expect(menu.getByRole('navigation', { name: 'Sections' }).getByRole('button')).toHaveText([
       'Competitions TAPE',
+      'Plain view',
       'Reset desk',
     ]);
     await page.keyboard.press('Control+a');
@@ -447,7 +512,7 @@ test.describe('apps', () => {
       await expect(frame).toBeVisible();
       await expect(frame).toHaveAttribute('data-focused', 'true');
       await expect(dockTile(page, app.title)).toHaveAttribute('data-focused', 'true');
-      await expect(dockTile(page, app.title)).toHaveAccessibleName(`${app.title}, ${app.mnemonic}, running`);
+      await expect(dockTile(page, app.title)).toHaveAccessibleName(`${app.title}, running`);
       // The app has loaded: its own heading is there and the loading note is gone.
       await expect(frame.getByText('Loading.', { exact: true })).toHaveCount(0);
       await expect(frame.getByRole('heading').nth(1)).toBeAttached();
@@ -606,6 +671,38 @@ test.describe('apps', () => {
     await expect(frame).toContainText('BAE Systems');
     expect(await seriousViolations(page)).toEqual([]);
   });
+
+  for (const [width, height, all] of [
+    [1440, 900, true],
+    [1024, 768, false],
+  ] as const) {
+    test(`Experience opens as tall as the room above the dock at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openDesk(page);
+      await launch(page, 'SEAT');
+      const frame = page.getByRole('dialog', { name: 'Experience', exact: true });
+      const body = await box(frame.locator('.os-window__body'));
+      const bar = await box(dock(page));
+      const outer = await box(frame);
+      // 16 pixels of workspace and the 8 pixel margin of the dock row.
+      expect(bar.y - (outer.y + outer.height)).toBeLessThanOrEqual(24);
+      const inView = async (name: string) => {
+        const cell = await box(frame.getByRole('cell', { name: new RegExp(name) }));
+        return cell.y + cell.height <= body.y + body.height + 1;
+      };
+      if (all) {
+        // Both internships, the last two rows, are in view with no scrolling.
+        expect(await inView('BAE Systems')).toBe(true);
+        expect(await inView('MBDA')).toBe(true);
+        await expect(frame.locator('.os-window__more')).toHaveCount(0);
+      } else {
+        // On a short screen the last row is below the edge, and the fade says so.
+        expect(await inView('MBDA')).toBe(false);
+        await expect(frame.locator('.os-window__more')).toHaveText('More below');
+      }
+      await snap(page, `app-experience-${width}x${height}`);
+    });
+  }
 });
 
 test.describe('email address', () => {
@@ -744,12 +841,13 @@ test.describe('windows', () => {
     // The Move button shows while it has keyboard focus.
     expect((await box(move)).width).toBeGreaterThanOrEqual(24);
     await expect(tape.getByText('Moving. Arrows move')).toBeVisible();
+    // Competitions opens as tall as the room, so it moves up here, not down.
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
     const moved = await box(tape);
     expect(moved.x).toBe(before.x - 32);
-    expect(moved.y).toBe(before.y + 16);
+    expect(moved.y).toBe(before.y - 16);
     await snap(page, 'desk-move-mode');
 
     // Snap to the left half, still in move mode, then drop.
@@ -794,7 +892,8 @@ test.describe('windows', () => {
     await expect(tip).toBeHidden();
     await close.hover();
     await expect(tip).toBeVisible();
-    await expect(tip).toHaveText('Close');
+    await expect(tip).toHaveText('Close (Alt+W)');
+    await expect(close).toHaveAttribute('aria-keyshortcuts', 'Alt+W');
     // The pointer can move onto the tip and it stays.
     const tipBox = await box(tip);
     await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2);
@@ -887,6 +986,28 @@ test.describe('windows', () => {
     await fresh.close();
   });
 
+  test('"Skip to dock" is the first Tab stop and lands on the dock', async ({ page }) => {
+    await openDesk(page);
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('button', { name: 'Skip to dock' });
+    await expect(skip).toBeFocused();
+    expect((await box(skip)).width).toBeGreaterThan(24);
+    await page.keyboard.press('Enter');
+    await expect(dock(page).getByRole('button', { name: 'Menu', exact: true })).toBeFocused();
+    // Out of sight again once focus moves on.
+    expect((await box(skip)).width).toBeLessThanOrEqual(1);
+  });
+
+  test('"?" opens Help, but types in a field', async ({ page }) => {
+    await openDesk(page);
+    const input = await openLauncher(page);
+    await input.press('Shift+Slash');
+    await expect(input).toHaveValue('?');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+Slash');
+    await expect(page.getByRole('dialog', { name: 'Help', exact: true })).toBeFocused();
+  });
+
   test('Tab leaves a window and reaches the dock', async ({ page }) => {
     await openDesk(page);
     await summary(page).focus();
@@ -905,6 +1026,8 @@ test.describe('windows', () => {
     const help = page.getByRole('dialog', { name: 'Help', exact: true });
     await expect(help).toBeVisible();
     await expect(help.getByRole('heading').nth(1)).toHaveText('How this desk works');
+    await expect(help.getByRole('heading').nth(2)).toHaveText('Words on this desk');
+    await expect(help.getByText(/TS Summary, TAPE Competitions/)).toBeVisible();
     await expect(help.getByText('Move window').first()).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
     await snap(page, 'desk-help');
@@ -954,6 +1077,24 @@ test.describe('views and history', () => {
     // The same game: the move list is still there, not a new poster.
     expect(await chess.getByRole('listitem').count()).toBeGreaterThanOrEqual(moves);
     await expect(chess.getByRole('button', { name: 'Run browser demo' })).toHaveCount(0);
+  });
+
+  test('Back steps through the windows opened, bringing each previous one forward', async ({ page }) => {
+    await page.goto('about:blank');
+    await openDesk(page);
+    await launch(page, 'TAPE');
+    await launch(page, 'SEAT');
+    const tape = page.getByRole('dialog', { name: 'Competitions', exact: true });
+    const seat = page.getByRole('dialog', { name: 'Experience', exact: true });
+    await expect(seat).toHaveAttribute('data-focused', 'true');
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/app\/results$/);
+    await expect(tape).toHaveAttribute('data-focused', 'true');
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/app\/home$/);
+    await expect(summary(page)).toHaveAttribute('data-focused', 'true');
+    await page.goForward();
+    await expect(tape).toHaveAttribute('data-focused', 'true');
   });
 
   test('Back after opening a window brings the last one forward and stays on the site', async ({ page }) => {

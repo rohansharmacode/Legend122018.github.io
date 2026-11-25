@@ -1,12 +1,18 @@
 /*
- * The virtual file tree, built from the content model.
+ * The virtual file tree of the Console.
  * Root files, then four folders: book (projects), tape (competitions),
- * seats (experience) and record (about). Folders hold files only.
- * The file names are fixed by the design. The text inside comes from the content.
+ * seats (experience) and record (bio, education and awards). Folders hold files only.
+ *
+ * One source: every file but the project files is read from shared/deskTree.ts, the tree
+ * behind Files and the Reader, so "read contact.txt" prints what the Reader shows. A web
+ * address in a line becomes a real link. The project files keep the Console's own field
+ * layout, because the Reader shows a project as a page with tabs, not as text.
  */
-import type { Competition, ExperienceEntry, Site } from '../../../content/site';
+import type { Site } from '../../../content/site';
+import { lowerFirst } from '../../shared/copy';
+import { deskTree, type DeskFile } from '../../shared/deskTree';
 import { listInstruments, type Instrument } from './names';
-import { currentLines, linkLines, out, type OutputLine } from './text';
+import { out, type OutputLine } from './text';
 
 export interface TreeFile {
   kind: 'file';
@@ -33,41 +39,16 @@ export type TreeEntry = TreeFile | TreeFolder;
 
 export const ROOT_LABEL = 'desk:/';
 
-/** File name, then the id of the competition in the content model. */
-const TAPE_FILES: readonly (readonly [string, string])[] = [
-  ['2026-11-milkwars.txt', 'phais-milkwars'],
-  ['2026-11-battlecode.txt', 'battlecode'],
-  ['2026-11-devday.txt', 'openai-devday'],
-  ['2026-10-xrlabs.txt', 'xrlabs'],
-  ['2026-10-accel.txt', 'accel'],
-  ['2026-10-robomasters.txt', 'robomasters'],
-  ['2026-09-chessathon.txt', 'chessathon'],
-];
+/** How many names one row of the tree holds, by folder. */
+const PER_ROW: Readonly<Record<string, number>> = { book: 5, tape: 3, seats: 4, record: 4 };
 
-/** File name, then the id of the experience entry in the content model. */
-const SEAT_FILES: readonly (readonly [string, string])[] = [
-  ['qtx.txt', 'queens-tower-exchange'],
-  ['hrt-visit.txt', 'hrt-visit'],
-  ['ascendia.txt', 'ascendia'],
-  ['big-fish.txt', 'big-fish-tutors'],
-  ['private-tuition.txt', 'private-tutor'],
-  ['bae-systems.txt', 'bae-systems'],
-  ['mbda.txt', 'mbda'],
-];
+const WEB_ADDRESS = /https?:\/\/\S+/;
 
-const ABOUT: readonly string[] = [
-  'RS Desk',
-  'A static site, built by hand with Astro, React and TypeScript.',
-  'No tracking, no cookies, no backend.',
-  '',
-  'Fonts, self-hosted, each under the SIL Open Font Licence 1.1:',
-  '  Pixelify Sans, for window titles',
-  '  Atkinson Hyperlegible Mono, for the interface and figures',
-  '  Instrument Sans, for prose',
-  '',
-  'The apps that run a demo are browser demos or toy models. Each one says so.',
-  'Two things on this desk are not in help.',
-];
+/** One line of file text. A web address in it becomes a real link. */
+export function textLine(text: string): OutputLine {
+  const found = WEB_ADDRESS.exec(text);
+  return found ? { text, link: { text: found[0], href: found[0] } } : out(text);
+}
 
 function file(folder: string, name: string, lines: OutputLine[], note?: string): TreeFile {
   const path = folder ? `${folder}/${name}` : name;
@@ -94,40 +75,9 @@ function instrumentLines(item: Instrument): OutputLine[] {
   return lines;
 }
 
-function competitionLines(item: Competition): OutputLine[] {
-  return [out(item.name), field('Date', item.date), field('Result', item.result), out(item.summary)];
-}
-
-function seatLines(item: ExperienceEntry): OutputLine[] {
-  const lines = [out(item.role), out(item.organisation)];
-  // Unconfirmed dates are left out of the content, so they are left out here too.
-  if (item.dates) {
-    lines.push(out(item.dates));
-  }
-  lines.push(out(item.summary));
-  return lines;
-}
-
-function educationLines(content: Site): OutputLine[] {
-  const lines: OutputLine[] = [];
-  content.education.forEach((item, index) => {
-    if (index > 0) {
-      lines.push(out(''));
-    }
-    lines.push(out(item.school), out(item.course), out(item.dates), ...item.details.map(out));
-  });
-  return lines;
-}
-
-function longBioLines(content: Site): OutputLine[] {
-  const lines: OutputLine[] = [];
-  content.identity.longBio.forEach((paragraph, index) => {
-    if (index > 0) {
-      lines.push(out(''));
-    }
-    lines.push(out(paragraph));
-  });
-  return lines;
+/** A file of the shared tree, as Console lines. */
+function fromDesk(node: DeskFile, folder: string, note?: string): TreeFile {
+  return file(folder, node.name, node.lines.map(textLine), note);
 }
 
 /** "Projects, 15 files". The same notes as in Files. */
@@ -135,86 +85,43 @@ function folderNote(holds: string, count: number): string {
   return `${holds}, ${count} ${count === 1 ? 'file' : 'files'}`;
 }
 
-/** Build the whole tree. Entries whose content is missing are left out. */
+/**
+ * Build the whole tree. The project files follow `content`. Every other file is the
+ * shared desk tree's own text.
+ */
 export function buildTree(content: Site): TreeEntry[] {
-  const book = listInstruments(content).map((item) =>
-    file('book', `${item.sym.toLowerCase()}.inst`, instrumentLines(item)),
-  );
-
-  const tape: TreeFile[] = [];
-  for (const [name, id] of TAPE_FILES) {
-    const item = content.competitions.find((entry) => entry.id === id);
-    if (item) {
-      tape.push(file('tape', name, competitionLines(item)));
+  const roots: TreeEntry[] = [];
+  const folders: TreeEntry[] = [];
+  for (const node of deskTree) {
+    if (node.kind === 'file') {
+      roots.push(fromDesk(node, '', lowerFirst(node.note)));
+      continue;
     }
-  }
-
-  const seats: TreeFile[] = [];
-  for (const [name, id] of SEAT_FILES) {
-    const item = content.experience.find((entry) => entry.id === id);
-    if (item) {
-      seats.push(file('seats', name, seatLines(item)));
+    const perRow = PER_ROW[node.name] ?? 4;
+    if (node.name === 'book') {
+      const book = listInstruments(content).map((item) =>
+        file('book', `${item.sym.toLowerCase()}.inst`, instrumentLines(item)),
+      );
+      folders.push({
+        kind: 'folder',
+        name: 'book',
+        path: 'book',
+        note: folderNote('Projects', book.length),
+        perRow,
+        files: book,
+      });
+      continue;
     }
+    folders.push({
+      kind: 'folder',
+      name: node.name,
+      path: node.path,
+      note: node.note,
+      perRow,
+      files: node.children.map((child) => fromDesk(child, node.path)),
+    });
   }
-
-  const record = [
-    file('record', 'long-bio.txt', longBioLines(content)),
-    file('record', 'education.txt', educationLines(content)),
-    file(
-      'record',
-      'awards.txt',
-      content.awards.map((item) => out(`${item.title}: ${item.detail}`)),
-    ),
-    file(
-      'record',
-      'skills.txt',
-      content.skills.map((group) => out(`${group.area}: ${group.skills.join(', ')}`)),
-    ),
-    file('record', 'interests.txt', content.interests.map(out)),
-    file(
-      'record',
-      'communities.txt',
-      content.communities.map((item) => out(item.role ? `${item.name} (${item.role})` : item.name)),
-    ),
-  ];
-
-  return [
-    file('', 'current.txt', currentLines(content), 'work in progress'),
-    file('', 'contact.txt', linkLines(content), 'email and links'),
-    file('', 'about-this-site.txt', ABOUT.map(out), 'how the site is built, fonts and licences'),
-    {
-      kind: 'folder',
-      name: 'book',
-      path: 'book',
-      note: folderNote('Projects', book.length),
-      perRow: 5,
-      files: book,
-    },
-    {
-      kind: 'folder',
-      name: 'tape',
-      path: 'tape',
-      note: folderNote('Competitions', tape.length),
-      perRow: 3,
-      files: tape,
-    },
-    {
-      kind: 'folder',
-      name: 'seats',
-      path: 'seats',
-      note: folderNote('Experience', seats.length),
-      perRow: 4,
-      files: seats,
-    },
-    {
-      kind: 'folder',
-      name: 'record',
-      path: 'record',
-      note: folderNote('About', record.length),
-      perRow: 4,
-      files: record,
-    },
-  ];
+  return [...roots, ...folders];
 }
 
 /**

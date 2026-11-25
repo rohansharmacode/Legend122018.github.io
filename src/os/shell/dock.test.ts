@@ -3,7 +3,8 @@ import { getApp } from '../registry';
 import { ABOUT_PATH, findNode } from '../shared/deskTree';
 import { APP_IDS } from '../types';
 import { SHORTCUTS } from './DesktopIcons';
-import { DOCK_GROUPS, dockLabel } from './Dock';
+import { dockLabel } from './Dock';
+import { DOCK_GROUPS } from './dockOrder';
 import { rovingIndex } from './roving';
 
 describe('dock groups', () => {
@@ -20,9 +21,9 @@ describe('dock groups', () => {
 });
 
 describe('dockLabel', () => {
-  it('starts with the visible name, then the tag and whether the app is running', () => {
-    expect(dockLabel('Summary', 'TS', false)).toBe('Summary, TS');
-    expect(dockLabel('Summary', 'TS', true)).toBe('Summary, TS, running');
+  it('is the visible name, then whether the app is running, with no tag', () => {
+    expect(dockLabel('Summary', false)).toBe('Summary');
+    expect(dockLabel('Summary', true)).toBe('Summary, running');
   });
 });
 

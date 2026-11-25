@@ -6,6 +6,7 @@
  * The chords work everywhere on the desk, text fields included. On a Mac, Option and one
  * of these keys therefore does not type its special character while the desk is open.
  * AltGr (Ctrl and Alt together) is never a chord, so it still types.
+ * "?" opens Help. The shell ignores it while focus is in a text field, so it still types there.
  */
 import { STEP, type Snap } from './wm';
 
@@ -13,6 +14,7 @@ export type Mode = 'move' | 'resize';
 
 export type KeyAction =
   | { type: 'launcher' }
+  | { type: 'help' }
   | { type: 'cycle'; dir: 1 | -1 }
   | { type: 'close' }
   | { type: 'mode'; mode: Mode }
@@ -63,8 +65,12 @@ export function keyAction(event: KeyInput, mode: Mode | null): KeyAction | null 
     }
   }
 
-  if (!mode || altKey || ctrlKey || metaKey) {
+  if (altKey || ctrlKey || metaKey) {
     return null;
+  }
+
+  if (!mode) {
+    return event.key === '?' ? { type: 'help' } : null;
   }
 
   const arrow = ARROWS[event.key];
@@ -111,6 +117,12 @@ export const SHORTCUTS: readonly Shortcut[] = [
     ],
     note: 'Esc closes it and goes back.',
     buttons: ['Menu'],
+  },
+  {
+    action: 'Open Help',
+    chords: [['?']],
+    note: 'Not while typing in a field.',
+    buttons: ['Help'],
   },
   {
     action: 'Next window',

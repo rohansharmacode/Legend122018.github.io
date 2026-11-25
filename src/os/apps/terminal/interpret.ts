@@ -14,6 +14,7 @@ import {
   type MenuTarget,
   type PrintId,
 } from '../../shared/words';
+import { ABOUT_PATH, EDUCATION_PATH, SKILLS_PATH } from '../../shared/deskTree';
 import type { AppArgs, AppId } from '../../types';
 import { appName, findInstrument } from './names';
 import {
@@ -73,10 +74,12 @@ const HELP_ROWS: readonly HelpRow[] = [
   'Words',
   ['projects', 'list every project (also: book)'],
   ['competitions', 'list every competition (also: results, tape)'],
-  ['experience', 'list every role (also: seats)'],
+  ['experience', 'list every role (also: seats, internships)'],
   ['contact', 'email address and links (also: links)'],
   ['profile', 'a short card (also: ticket)'],
   ['now', 'work in progress (also: current)'],
+  ['education', 'schools, course and grades (also: grades)'],
+  ['skills', 'the skills list'],
   ['copy', 'copy the email address'],
   'Windows',
   ['open NAME', 'open a window, for example open chess'],
@@ -86,6 +89,7 @@ const HELP_ROWS: readonly HelpRow[] = [
   ['reset', 'close everything and show the start layout'],
   'Files',
   ['files, ls', 'the file tree'],
+  ['record', 'open the folder with the bio, education and awards'],
   ['read PATH', 'print a file, for example read contact.txt (also: cat)'],
   ['quote CODE', 'one line on a project, for example quote MMSIM'],
   'Desk',
@@ -112,6 +116,19 @@ export function profileLines(content: Site): OutputLine[] {
   return [{ text: TICKET_TITLE, ticket: ticketRows(content) }];
 }
 
+/** "about" alone: it can mean the person or the site, so name both. */
+export function aboutLines(content: Site): OutputLine[] {
+  const rows: Array<readonly [string, string]> = [
+    ['summary', `${content.identity.name}: results, bio and contact`],
+    ['education', 'schools, course and grades'],
+    ['about this site', 'how this site is built'],
+  ];
+  return [
+    out(`"about" can mean ${content.identity.name} or this site. Type one of these:`),
+    ...rows.map((row) => ({ text: `  ${row[0].padEnd(COMMAND_CELL)}${row[1]}`, cells: row })),
+  ];
+}
+
 function shell(input: string): CommandResult {
   return { lines: [], action: { type: 'shell', input } };
 }
@@ -133,7 +150,13 @@ function printLines(id: PrintId, content: Site): CommandResult {
     case 'files':
       return { lines: treeLines(buildTree(content)).map(out) };
     case 'about':
-      return readFile(content, 'about-this-site.txt');
+      return readFile(content, ABOUT_PATH);
+    case 'aboutWhich':
+      return { lines: aboutLines(content) };
+    case 'education':
+      return readFile(content, EDUCATION_PATH);
+    case 'skills':
+      return readFile(content, SKILLS_PATH);
     case 'help':
       return { lines: helpLines() };
     case 'console':

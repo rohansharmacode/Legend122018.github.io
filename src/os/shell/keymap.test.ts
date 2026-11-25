@@ -24,6 +24,12 @@ describe('chords', () => {
     expect(keyAction(key('KeyK'), null)).toBeNull();
   });
 
+  it('opens Help with "?", outside move and resize modes only', () => {
+    expect(keyAction(key('Slash', { key: '?', shiftKey: true }), null)).toEqual({ type: 'help' });
+    expect(keyAction(key('Slash', { key: '?', shiftKey: true }), 'move')).toBeNull();
+    expect(keyAction(key('Slash', { key: '?', ctrlKey: true }), null)).toBeNull();
+  });
+
   it('switches window with Alt+. and Alt+,', () => {
     expect(keyAction(key('Period', alt), null)).toEqual({ type: 'cycle', dir: 1 });
     expect(keyAction(key('Comma', alt), null)).toEqual({ type: 'cycle', dir: -1 });

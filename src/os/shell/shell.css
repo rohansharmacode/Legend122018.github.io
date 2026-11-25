@@ -1,6 +1,6 @@
 /*
  * Shell styles: the wallpaper, the status bar, the desktop icons, the window chrome,
- * the dock, the launcher and the shortcut list.
+ * the dock, the Menu (class names os-launch) and Help.
  * Colour, type, space and motion come from tokens.css and from the desk-only tokens in
  * os.css. Nothing is hard-coded. The colours of the wallpaper art are in wallpaper.svg.
  *
@@ -76,6 +76,27 @@
     linear-gradient(to bottom, transparent 4px, var(--bg) 4px),
     linear-gradient(to right, var(--hatch) 4px, transparent 4px);
   background-size: 48px 48px;
+}
+
+/* Skip to dock: the first Tab stop, out of sight until it has keyboard focus. */
+.os-skip {
+  position: absolute;
+  top: 4px;
+  left: var(--space-2);
+  z-index: 2147483600;
+}
+
+.os-skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Status bar */
@@ -176,13 +197,16 @@
   line-height: 24px;
 }
 
-/* A fixed width, so nothing in the bar moves when the ticker steps on. */
+/*
+ * A fixed width, so nothing in the bar moves when the ticker steps on.
+ * 184px holds the longest item, "PRECISION 53% TO 98%", with no ellipsis.
+ */
 .os-board__cell {
   display: inline-flex;
   flex: none;
   align-items: baseline;
   gap: var(--space-2);
-  width: 220px;
+  width: 184px;
   min-width: 0;
 }
 
@@ -215,6 +239,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "Pause ticker" and "Play ticker" take the same room, so the bar never moves. */
+.os-bar .os-board__toggle {
+  min-width: calc(12ch + 24px);
+}
+
 /* The flexible gap between the ticker and the buttons on the right. */
 .os-bar .os-bar__gap {
   flex: 1 1 0;
@@ -228,12 +257,13 @@
   letter-spacing: 0.02em;
 }
 
+/* The clock is the first thing to go when room runs out: it shows from 1520px wide. */
 .os-bar__clock {
   display: none;
   color: var(--muted);
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1520px) {
   .os-bar__clock {
     display: block;
   }
@@ -524,6 +554,28 @@
   padding: var(--space-2);
 }
 
+/*
+ * "More below": a fade over the bottom of a window whose content runs on past its edge.
+ * The pointer passes through it. The grip stays above it.
+ */
+.os-window__more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 48px;
+  margin: 0;
+  padding-bottom: 4px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 70%);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
 .os-window__note {
   margin: 0;
   color: var(--muted);
@@ -783,7 +835,7 @@
   outline-offset: -2px;
 }
 
-/* Shortcut list */
+/* Help */
 
 .os-help {
   position: absolute;
@@ -839,6 +891,29 @@
 
 .os-help__how li + li {
   margin-top: var(--space-1);
+}
+
+/* "Words on this desk": the word in mono on the left, its meaning beside it. */
+.os-help__glossary {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.os-help__glossary > div {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: var(--space-3);
+}
+
+.os-help__glossary dt {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.os-help__glossary dd {
+  margin: 0;
+  line-height: 1.5;
 }
 
 .os-help__words {

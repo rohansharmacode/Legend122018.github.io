@@ -76,7 +76,7 @@ export function dock(page: Page): Locator {
 
 /** The dock tile of an app, by its title, for example "Market maker". */
 export function dockTile(page: Page, title: string): Locator {
-  return dock(page).getByRole('button', { name: new RegExp(`^${title}, `) });
+  return dock(page).getByRole('button', { name: new RegExp(`^${title}(, running)?$`) });
 }
 
 /** Open the Menu from its dock tile, if it is closed, and give its input. */

@@ -1,8 +1,13 @@
 /*
- * Help. It starts in plain words with how the desk works, then gives the keyboard table.
+ * Help. It starts in plain words with how the desk works, then explains the short words
+ * and codes on the desk, then gives the keyboard table.
  * A dialog that is not modal: Tab can leave it, Esc closes it.
  */
 import { Fragment, useEffect, useRef } from 'react';
+import { getApp } from '../registry';
+import { deskTree, instruments } from '../shared/deskTree';
+import { MENU_NAME, MENU_WORD } from './Dock';
+import { DOCK_APPS } from './dockOrder';
 import { SHORTCUTS } from './keymap';
 
 export const HELP_TITLE = 'Help';
@@ -16,11 +21,53 @@ export const HOW_IT_WORKS: readonly string[] = [
   'Menu, or Ctrl+K, takes a typed word such as experience or chess. The Console does the same and more. You need neither.',
 ];
 
-export interface ShortcutsDialogProps {
+/** One row of "Words on this desk": a word or code and what it means. */
+export interface Gloss {
+  term: string;
+  meaning: string;
+}
+
+/**
+ * "Words on this desk". Tags, codes and folder notes are read from the registry and the
+ * desk tree, so the list cannot drift from what the desk shows.
+ */
+export function glossary(): Gloss[] {
+  // Dock order, then the Reader, which is not on the dock.
+  const tags = [...DOCK_APPS, 'viewer' as const].map((id) => {
+    const app = getApp(id);
+    return `${app.mnemonic} ${app.title}`;
+  });
+  const codes = instruments()
+    .slice(0, 3)
+    .map((item) => item.symbol);
+  const folders = deskTree.flatMap((node) =>
+    node.kind === 'folder' ? [`${node.name}/ ${node.note.replace(/, \d+ files?$/, '').toLowerCase()}`] : [],
+  );
+  return [
+    {
+      term: 'Tags',
+      meaning: `The short capitals after a name. Type one in the ${MENU_NAME} to open its window: ${tags.join(', ')}, BOOK Projects.`,
+    },
+    { term: MENU_WORD, meaning: `The ${MENU_NAME}. Its tile comes first in the dock.` },
+    {
+      term: 'Project codes',
+      meaning: `${codes.join(', ')} and the rest name one project each. The Projects table in the Summary lists every code.`,
+    },
+    { term: 'Folders', meaning: `In Files: ${folders.join(', ')}.` },
+    {
+      term: 'Ticker',
+      meaning:
+        "MM SIM is the market-making simulator. MAX DD is maximum drawdown. QT EXCHANGE is Queen's Tower Exchange. Point at an item to read it in full.",
+    },
+    { term: 'LON', meaning: 'London time, at the right of the top bar on a wide screen.' },
+  ];
+}
+
+export interface HelpDialogProps {
   onClose: () => void;
 }
 
-export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {
+export function HelpDialog({ onClose }: HelpDialogProps) {
   const frame = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -57,6 +104,15 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {
             <li key={line}>{line}</li>
           ))}
         </ul>
+        <h3 className="os-help__heading">Words on this desk</h3>
+        <dl className="os-help__glossary">
+          {glossary().map((gloss) => (
+            <div key={gloss.term}>
+              <dt>{gloss.term}</dt>
+              <dd>{gloss.meaning}</dd>
+            </div>
+          ))}
+        </dl>
         <h3 className="os-help__heading">Keyboard</h3>
         <p>
           Alt is Option on a Mac. The last column names the button that does the same, or another

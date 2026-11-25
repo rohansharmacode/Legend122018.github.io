@@ -61,7 +61,7 @@ describe('desk tree', () => {
     expect(folder('tape').note).toBe(`Competitions, ${competitions.length} files`);
     expect(folder('seats').children).toHaveLength(experience.length);
     expect(folder('seats').note).toBe(`Experience, ${experience.length} files`);
-    expect(folder('record').note).toBe('About, 6 files');
+    expect(folder('record').note).toBe('Bio, education and awards, 6 files');
   });
 
   it('names the files as the design does', () => {

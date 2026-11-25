@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { site, type Site } from '../../../content/site';
+import { findNode } from '../../shared/deskTree';
 import { APP_IDS } from '../../types';
 import { APPS, SYMBOLS, findInstrument, listInstruments } from './names';
 import { beforeComma, table } from './text';
@@ -115,7 +116,7 @@ describe('virtual file tree', () => {
     expect(folder(tree, 'book').note).toBe('Projects, 15 files');
     expect(folder(tree, 'tape').note).toBe('Competitions, 7 files');
     expect(folder(tree, 'seats').note).toBe('Experience, 7 files');
-    expect(folder(tree, 'record').note).toBe('About, 6 files');
+    expect(folder(tree, 'record').note).toBe('Bio, education and awards, 6 files');
     expect(filePaths(tree)).toHaveLength(3 + 15 + 7 + 7 + 6);
   });
 
@@ -205,8 +206,8 @@ describe('virtual file tree', () => {
       const lines = files[index]?.lines.map((line) => line.text) ?? [];
       expect(lines).toEqual(
         entry.dates
-          ? [entry.role, entry.organisation, entry.dates, entry.summary]
-          : [entry.role, entry.organisation, entry.summary],
+          ? [entry.role, entry.organisation, entry.dates, '', entry.summary]
+          : [entry.role, entry.organisation, '', entry.summary],
       );
     });
     const undated = site.experience.filter((entry) => !entry.dates);
@@ -234,10 +235,35 @@ describe('virtual file tree', () => {
     expect(fileAt(tree, 'record/interests.txt').lines.map((line) => line.text)).toEqual(site.interests);
   });
 
-  it('ends about-this-site.txt with the hint about the two hidden things', () => {
+  it('ends about-this-site.txt with the hint about the two hidden things, and a clue', () => {
     const lines = fileAt(tree, 'about-this-site.txt').lines;
     expect(textOf(fileAt(tree, 'about-this-site.txt'))).not.toContain('Doto');
-    expect(lines[lines.length - 1]?.text).toBe('Two things on this desk are not in help.');
+    expect(lines[lines.length - 2]?.text).toBe('Two things on this desk are not in help.');
+    expect(lines[lines.length - 1]?.text).toBe(
+      'One is a word typed in the Console. The other needs a very large order in the Market maker.',
+    );
+  });
+
+  it('prints every file but the projects word for word as Files and the Reader show it', () => {
+    for (const path of filePaths(tree)) {
+      if (path.startsWith('book/')) {
+        continue;
+      }
+      const shared = findNode(path);
+      expect(shared?.kind, path).toBe('file');
+      if (shared?.kind === 'file') {
+        expect(fileAt(tree, path).lines.map((line) => line.text), path).toEqual(shared.lines);
+      }
+    }
+  });
+
+  it('makes each web address in a file a real link, and leaves the email address as text', () => {
+    const lines = fileAt(tree, 'contact.txt').lines;
+    const github = site.links.find((link) => link.id === 'github');
+    const withGitHub = lines.find((line) => line.text.includes(github?.href ?? 'none'));
+    expect(withGitHub?.link).toEqual({ text: github?.href, href: github?.href });
+    const withEmail = lines.find((line) => line.text.includes(site.identity.email));
+    expect(withEmail?.link).toBeUndefined();
   });
 
   it('follows the content when it changes', () => {
@@ -289,7 +315,7 @@ describe('tree as text', () => {
     expect(lines[book + 2]).toBe('    shift.inst  port.inst   melr.inst   badm.inst   lap.inst');
     expect(lines).toContain('  tape/                Competitions, 7 files');
     expect(lines).toContain('  seats/               Experience, 7 files');
-    expect(lines).toContain('  record/              About, 6 files');
+    expect(lines).toContain('  record/              Bio, education and awards, 6 files');
     expect(lines[lines.length - 1]).toBe('    interests.txt    communities.txt');
   });
 

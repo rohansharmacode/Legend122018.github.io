@@ -131,3 +131,11 @@ export function linkById(id: SiteLink['id']): SiteLink | undefined {
 export function profileLinks(): SiteLink[] {
   return links.filter((link) => link.id === 'github' || link.id === 'linkedin');
 }
+
+/**
+ * The tooltip on a desk tag, for example "Desk tag for Summary. Type TS in the Menu to open it."
+ * Help lists every tag under "Words on this desk".
+ */
+export function tagTip(tag: string, name: string): string {
+  return `Desk tag for ${name}. Type ${tag} in the Menu to open it.`;
+}

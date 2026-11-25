@@ -91,8 +91,6 @@ describe('ticker', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { container } = renderBar({ reducedMotion: false });
-    // While the ticker runs by itself there is no "Next result" button.
-    expect(screen.queryByRole('button', { name: 'Next result' })).not.toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(4000);
     });
@@ -110,6 +108,40 @@ describe('ticker', () => {
       vi.advanceTimersByTime(4000);
     });
     expect(shownLabels(container)[0]).toBe(ITEMS[2]?.label);
+  });
+
+  it('keeps "Next result" in both states, so no button in the bar moves on pause', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { container } = renderBar({ reducedMotion: false });
+    const names = () => screen.getAllByRole('button').map((button) => button.textContent);
+    const running = names();
+    expect(running.slice(0, 2)).toEqual(['Pause ticker', 'Next result']);
+    await user.click(screen.getByRole('button', { name: 'Pause ticker' }));
+    expect(names()).toEqual(['Play ticker', ...running.slice(1)]);
+    // The toggle keeps one width for both words.
+    expect(screen.getByRole('button', { name: 'Play ticker' })).toHaveClass('os-board__toggle');
+
+    // While running, "Next result" steps at once and starts a fresh four seconds.
+    await user.click(screen.getByRole('button', { name: 'Play ticker' }));
+    await user.click(screen.getByRole('button', { name: 'Next result' }));
+    expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(shownLabels(container)[0]).toBe(ITEMS[2]?.label);
+  });
+
+  it('gives each cell its full sentence as a tooltip, for short labels such as MAX DD', () => {
+    const { container } = renderBar({ reducedMotion: true });
+    const cells = [...container.querySelectorAll('.os-board__cell')];
+    expect(cells.map((cell) => cell.getAttribute('title'))).toEqual(
+      ITEMS.slice(0, 2).map((item) => item.detail),
+    );
   });
 
   it('hides the moving row from screen readers and gives them a plain list instead', () => {
@@ -148,6 +180,7 @@ describe('status bar controls', () => {
     renderBar({ reducedMotion: false });
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Pause ticker',
+      'Next result',
       'Reset desk',
       'Dark',
       'Light',

@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { getApp } from '../registry';
+import { tagTip } from '../shared/copy';
 import type { AppComponent, AppId, OsApi } from '../types';
 import { AppIcon, CloseIcon, GripIcon, MaximiseIcon, MoveIcon, SnapIcon } from './icons';
 import { MOVE_HINT, RESIZE_HINT, type Mode } from './keymap';
@@ -93,6 +94,8 @@ interface Drag {
 
 interface TipButtonProps {
   label: string;
+  /** The key chord that does the same, for example "Alt+W". The tip shows it. */
+  keys?: string;
   pressed?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -100,22 +103,24 @@ interface TipButtonProps {
 
 /**
  * A title bar button with a tooltip. The tip shows at once on hover and on keyboard focus,
- * the pointer can move onto it, and Esc hides it (WCAG 1.4.13). Its text is the label.
+ * the pointer can move onto it, and Esc hides it (WCAG 1.4.13). Its text is the label,
+ * then the key chord when there is one: "Close (Alt+W)".
  */
-function TipButton({ label, pressed, onClick, children }: TipButtonProps) {
+function TipButton({ label, keys, pressed, onClick, children }: TipButtonProps) {
   return (
     <span className="os-tip">
       <button
         type="button"
         className="btn btn--icon"
         aria-label={label}
+        {...(keys ? { 'aria-keyshortcuts': keys } : {})}
         {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
         onClick={onClick}
       >
         {children}
       </button>
       <span className="os-tip__text" aria-hidden="true">
-        {label}
+        {keys ? `${label} (${keys})` : label}
       </span>
     </span>
   );
@@ -123,6 +128,48 @@ function TipButton({ label, pressed, onClick, children }: TipButtonProps) {
 
 /** A pointer must travel this far before a press counts as a drag. */
 const DRAG_START = 3;
+
+/** Content further below than this counts as "more below". */
+const MORE_SLACK = 8;
+
+/**
+ * True while the element can scroll further down. It follows scrolling, a change of size
+ * and new content, so a window that hides rows below its edge says so.
+ */
+function useMoreBelow(element: HTMLElement | null): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!element) {
+      return;
+    }
+    const check = () =>
+      setMore(element.scrollHeight - element.scrollTop - element.clientHeight > MORE_SLACK);
+    check();
+    element.addEventListener('scroll', check, { passive: true });
+    if (typeof ResizeObserver === 'undefined') {
+      return () => element.removeEventListener('scroll', check);
+    }
+    const sizes = new ResizeObserver(check);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(element);
+      for (const child of Array.from(element.children)) {
+        sizes.observe(child);
+      }
+      check();
+    };
+    watch();
+    // The app arrives after its chunk loads: watch the new content too.
+    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(watch);
+    children?.observe(element, { childList: true });
+    return () => {
+      element.removeEventListener('scroll', check);
+      sizes.disconnect();
+      children?.disconnect();
+    };
+  }, [element]);
+  return more;
+}
 
 export function Window({ win, rect, focused, mode, animate, os, dispatch, onClose, onMode }: WindowProps) {
   const app = getApp(win.appId);
@@ -132,6 +179,8 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
   // Decide once, when the window appears, whether it may fade in.
   const [fadeIn] = useState(animate);
   const drag = useRef<Drag | null>(null);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const moreBelow = useMoreBelow(body);
   const resizeDragged = useRef(false);
   // Esc hides the tooltips of the title bar buttons until the pointer or focus moves on.
   // It works wherever focus is, so a tip shown by hover alone can be dismissed too.
@@ -229,7 +278,9 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         <h2 id={titleId} className="os-window__title">
           {win.title}
         </h2>
-        <span className="os-chip">{app.mnemonic}</span>
+        <span className="os-chip" title={tagTip(app.mnemonic, app.title)}>
+          {app.mnemonic}
+        </span>
         {/* The empty stretch of the bar. It carries the checker on the focused window. */}
         <span className="os-window__fill" />
         <span
@@ -244,6 +295,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
             className="btn btn--icon os-window__move"
             data-mode="move"
             aria-label="Move window"
+            aria-keyshortcuts="Alt+M"
             aria-pressed={mode === 'move'}
             onClick={() => onMode('move', win.id)}
           >
@@ -270,7 +322,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
           >
             <MaximiseIcon restored={win.snap !== 'max'} />
           </TipButton>
-          <TipButton label="Close" onClick={() => onClose(win.id)}>
+          <TipButton label="Close" keys="Alt+W" onClick={() => onClose(win.id)}>
             <CloseIcon />
           </TipButton>
         </span>
@@ -282,7 +334,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         </p>
       ) : null}
 
-      <div className="os-window__body focus-inset">
+      <div className="os-window__body focus-inset" ref={setBody}>
         <AppBoundary key={argsKey} appId={win.appId}>
           <Suspense fallback={<p className="os-window__note">Loading.</p>}>
             <App windowId={win.id} os={os} {...(win.args ? { args: win.args } : {})} />
@@ -290,12 +342,20 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         </AppBoundary>
       </div>
 
+      {/* Screen readers reach all of the content anyway, so the cue is for the eye only. */}
+      {moreBelow ? (
+        <p className="os-window__more" aria-hidden="true">
+          More below
+        </p>
+      ) : null}
+
       <button
         type="button"
         className="os-window__grip"
         data-mode="resize"
         aria-label="Resize window"
-        title="Resize window"
+        aria-keyshortcuts="Alt+R"
+        title="Resize window (Alt+R)"
         aria-pressed={mode === 'resize'}
         onPointerDown={(event) => {
           if (event.button === 0) {

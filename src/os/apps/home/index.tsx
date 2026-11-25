@@ -1,8 +1,8 @@
 /*
  * Summary: the one window at load. Two columns when the window is wide enough.
- * Left: name, headline, the four lead results, the email address with Copy address,
- * the three featured demos, course, current work and the short bio.
- * Right: Projects, every project with its code and headline figure.
+ * Left: name, headline, the short bio, the four lead results, the email address with
+ * Copy address, the three featured demos, then course (with Grades) and current work.
+ * Right: Projects, every project with its headline figure and code, then one line on keys.
  * Every fact comes from src/content/site.ts.
  */
 import { useEffect, useId, useRef, useState } from 'react';
@@ -17,14 +17,18 @@ import {
   currentShort,
   linkById,
   profileLinks,
+  tagTip,
 } from '../../shared/copy';
 import { watchlist } from '../../shared/instruments';
+import { EDUCATION_PATH } from '../../shared/deskTree';
 import { NewTabLink } from '../../shared/NewTabLink';
 import { PROJECTS_ARGS } from '../../shared/words';
 import './home.css';
 
 /** The app that shows one project. */
 const READER = 'viewer';
+/** The desk tag of the Projects table. */
+const PROJECTS_TAG = 'BOOK';
 /** How long the button reads "Copied". */
 const COPIED_MS = 3000;
 
@@ -70,7 +74,7 @@ export default function HomeApp({ os, args }: AppProps) {
       <div className="home-grid">
         <h3 className="home-name">{identity.name}</h3>
         <p className="home-headline">{identity.headline}</p>
-        <p className="home-hint">Open more sections from the labelled dock below.</p>
+        <p className="home-bio">{identity.shortBio}</p>
 
         <ul className="home-results" aria-label="Results">
           {headlineResults.map((result) => (
@@ -136,7 +140,17 @@ export default function HomeApp({ os, args }: AppProps) {
         <dl className="home-facts">
           <div>
             <dt>Course</dt>
-            <dd>{courseLine()}</dd>
+            <dd>
+              {courseLine()}{' '}
+              <button
+                type="button"
+                className="home-more"
+                title="Schools, courses and grades"
+                onClick={() => os.openApp(READER, { path: EDUCATION_PATH })}
+              >
+                Grades
+              </button>
+            </dd>
           </div>
           <div>
             <dt>Current work</dt>
@@ -144,44 +158,50 @@ export default function HomeApp({ os, args }: AppProps) {
           </div>
         </dl>
 
-        <p className="home-bio">{identity.shortBio}</p>
-
-        <section className="home-book" aria-labelledby={projectsId}>
-          <h3 id={projectsId} ref={projectsHeading} className="home-heading" tabIndex={-1}>
-            Projects <span className="os-chip">BOOK</span>
-          </h3>
-          <table className="table home-watch">
-            <caption>{watchlist.length} projects. Select a name for details.</caption>
-            <thead>
-              <tr>
-                <th scope="col">Code</th>
-                <th scope="col">Project</th>
-                <th scope="col">Headline</th>
-              </tr>
-            </thead>
-            <tbody>
-              {watchlist.map((item) => (
-                <tr key={item.sym} onClick={() => os.openApp(READER, { sym: item.sym })}>
-                  <td className="home-watch__code">{item.sym}</td>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      className="home-watch__name"
-                      onClick={(event) => {
-                        // The row has the same handler. Do not open twice.
-                        event.stopPropagation();
-                        os.openApp(READER, { sym: item.sym });
-                      }}
-                    >
-                      {item.project.name}
-                    </button>
-                  </th>
-                  <td>{item.last}</td>
+        <div className="home-side">
+          <section className="home-book" aria-labelledby={projectsId}>
+            <h3 id={projectsId} ref={projectsHeading} className="home-heading" tabIndex={-1}>
+              Projects{' '}
+              <span className="os-chip" title={tagTip(PROJECTS_TAG, 'Projects')}>
+                {PROJECTS_TAG}
+              </span>
+            </h3>
+            <table className="table home-watch">
+              <caption>{watchlist.length} projects. Select a name for details.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Project</th>
+                  <th scope="col">Headline</th>
+                  <th scope="col">Code</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+              </thead>
+              <tbody>
+                {watchlist.map((item) => (
+                  <tr key={item.sym} onClick={() => os.openApp(READER, { sym: item.sym })}>
+                    <th scope="row">
+                      <button
+                        type="button"
+                        className="home-watch__name"
+                        onClick={(event) => {
+                          // The row has the same handler. Do not open twice.
+                          event.stopPropagation();
+                          os.openApp(READER, { sym: item.sym });
+                        }}
+                      >
+                        {item.project.name}
+                      </button>
+                    </th>
+                    <td>{item.last}</td>
+                    <td className="home-watch__code">{item.sym}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          <p className="home-hint">
+            <kbd className="kbd">Ctrl+K</kbd> opens the Menu. Help, in the top bar, lists every key.
+          </p>
+        </div>
       </div>
     </section>
   );

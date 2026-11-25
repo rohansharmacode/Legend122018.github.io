@@ -344,20 +344,30 @@ describe('window chrome', () => {
 });
 
 describe('dock', () => {
+  it('is one Tab from the top: "Skip to dock" is the first Tab stop', async () => {
+    const { user } = setup();
+    document.body.focus();
+    await user.tab();
+    const skip = screen.getByRole('button', { name: 'Skip to dock' });
+    expect(skip).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(within(dock()).getByRole('button', { name: 'Menu' })).toHaveFocus();
+  });
+
   it('has the Menu tile and one labelled tile for each app but the Reader, in groups', () => {
     setup();
     const tiles = within(dock()).getAllByRole('button');
     expect(tiles.map((button) => button.getAttribute('aria-label'))).toEqual([
       'Menu',
-      'Summary, TS, running',
-      'Competitions, TAPE',
-      'Experience, SEAT',
-      'Contact, MAIL',
-      'Market maker, MM',
-      'Chess, CHESS',
-      'Orbit, ORB',
-      'Console, CLI',
-      'Files, CAB',
+      'Summary, running',
+      'Competitions',
+      'Experience',
+      'Contact',
+      'Market maker',
+      'Chess',
+      'Orbit',
+      'Console',
+      'Files',
     ]);
     // Every tile shows its name. Each accessible name starts with that name.
     expect(tiles.map((button) => button.querySelector('.os-dock__label')?.textContent)).toEqual([
@@ -382,9 +392,9 @@ describe('dock', () => {
     const { user } = setup();
     const titles = ['Summary', 'Competitions', 'Experience', 'Contact', 'Market maker', 'Chess', 'Orbit', 'Console', 'Files'];
     for (const title of titles) {
-      await user.click(within(dock()).getByRole('button', { name: new RegExp(`^${title}, `) }));
+      await user.click(within(dock()).getByRole('button', { name: new RegExp(`^${title}(, running)?$`) }));
       expect(dialog(title)).toHaveFocus();
-      expect(within(dock()).getByRole('button', { name: new RegExp(`^${title}, .*running$`) })).toHaveAttribute(
+      expect(within(dock()).getByRole('button', { name: `${title}, running` })).toHaveAttribute(
         'data-focused',
         'true',
       );
@@ -399,10 +409,10 @@ describe('dock', () => {
     expect(home).toHaveAttribute('data-focused', 'true');
     await openFromDock(user, /Chess/);
     expect(home).toHaveAttribute('data-focused', 'false');
-    const chess = within(dock()).getByRole('button', { name: 'Chess, CHESS, running' });
+    const chess = within(dock()).getByRole('button', { name: 'Chess, running' });
     expect(chess).toHaveAttribute('data-focused', 'true');
     await user.click(within(dialog('Chess')).getByRole('button', { name: 'Close' }));
-    expect(within(dock()).getByRole('button', { name: 'Chess, CHESS' })).toHaveAttribute(
+    expect(within(dock()).getByRole('button', { name: 'Chess' })).toHaveAttribute(
       'data-running',
       'false',
     );
@@ -525,7 +535,7 @@ describe('Menu', () => {
     expect(tile).toHaveFocus();
   });
 
-  it('lists the dock apps, then Plain view, Reset desk and Help, so nothing needs typing', async () => {
+  it('lists the dock apps, the sections inside windows and the desk actions, so nothing needs typing', async () => {
     const { user } = setup();
     await commandLine(user);
     const menu = dialog('Menu');
@@ -544,7 +554,11 @@ describe('Menu', () => {
       'Orbit ORB',
       'Console CLI',
       'Files CAB',
-      'Plain view PLAIN',
+      'Projects BOOK',
+      'Education',
+      'Skills',
+      'About this site',
+      'Plain view',
       'Reset desk',
       'Help',
     ]);
@@ -564,6 +578,17 @@ describe('Menu', () => {
     ]);
     await user.keyboard('{Enter}');
     expect(dialog('Experience')).toHaveFocus();
+  });
+
+  it('says Enter runs a known word that has no entry, and never says "Nothing starts with that"', async () => {
+    const { user } = setup();
+    const input = await commandLine(user);
+    const menu = within(dialog('Menu'));
+    await user.type(input, 'copy');
+    expect(menu.getByText('Press Enter to run "copy".')).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, 'zzz');
+    expect(menu.getByText('Nothing starts with that. Press Enter to try the word.')).toBeInTheDocument();
   });
 
   it('opens Competitions for results, a word that is not on its tile', async () => {
@@ -853,8 +878,16 @@ describe('Help', () => {
     expect(within(help).getAllByRole('heading').map((item) => item.textContent)).toEqual([
       'Help',
       'How this desk works',
+      'Words on this desk',
       'Keyboard',
     ]);
+    // The glossary explains every tag and the short words on the desk.
+    const tags = within(help).getByText('Tags').closest('div');
+    expect(tags).toHaveTextContent('TS Summary');
+    expect(tags).toHaveTextContent('TAPE Competitions');
+    expect(tags).toHaveTextContent('BOOK Projects');
+    expect(within(help).getByText('GO')).toBeInTheDocument();
+    expect(within(help).getByText(/MAX DD is maximum drawdown/)).toBeInTheDocument();
     expect(
       within(help).getByText('Arrow keys move inside the dock and the desktop icons. Each is one Tab stop.'),
     ).toBeInTheDocument();
@@ -884,6 +917,17 @@ describe('Help', () => {
     expect(next).toHaveTextContent('No button. The dock focuses any app. Or type NEXT.');
     const snap = help.getByRole('rowheader', { name: 'Snap window' }).closest('tr');
     expect(snap).toHaveTextContent('Snap left, Snap right, Maximise. The same button again restores.');
+  });
+
+  it('opens with "?", but not while typing in a field', async () => {
+    const { user } = setup();
+    const input = await commandLine(user);
+    await user.type(input, '?');
+    expect(input).toHaveValue('?');
+    expect(screen.queryByRole('dialog', { name: 'Help' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('?');
+    expect(dialog('Help')).toHaveFocus();
   });
 
   it('opens from the Menu and closes from its button', async () => {

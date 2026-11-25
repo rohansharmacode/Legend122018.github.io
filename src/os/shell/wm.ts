@@ -176,6 +176,8 @@ function startState(viewport: Size): WmState {
 /**
  * Where a window opens when nothing is remembered for it: centred, 16 pixels from the top,
  * stepped by 24 pixels for each window already open (four steps, then round again).
+ * A window taller than the room left under that step opens as tall as the room, so it
+ * reaches 16 pixels above the dock and keeps its step.
  */
 function newRect(state: WmState, appId: AppId): Rect {
   const app = getApp(appId);
@@ -191,7 +193,8 @@ function newRect(state: WmState, appId: AppId): Rect {
   const step = (state.windows.length % CASCADE_STEPS) * CASCADE;
   const centred = Math.round((viewport.width - size.width) / 2) + step;
   const x = wide ? Math.max(ICONS_CLEAR, centred) : centred;
-  return { x, y: TOP + step, width: size.width, height: size.height };
+  const below = Math.max(app.minSize.height, viewport.height - 2 * TOP - step);
+  return { x, y: TOP + step, width: size.width, height: Math.min(size.height, below) };
 }
 
 function update(state: WmState, id: string, change: (win: Win) => Win): WmState {

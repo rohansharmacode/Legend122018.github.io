@@ -6,7 +6,7 @@
  *     book/     one .inst file per project
  *     tape/     one .txt file per competition
  *     seats/    one .txt file per role
- *     record/   long bio, education, awards, skills, interests, communities
+ *     record/   long bio, education, awards, skills, interests, communities ("Bio, education and awards")
  *     current.txt  contact.txt  about-this-site.txt
  */
 import {
@@ -118,6 +118,12 @@ function folderNote(holds: string, count: number): string {
 
 /** The root file that says how the site is built. Desktop icon "About this site" opens it. */
 export const ABOUT_PATH = 'about-this-site.txt';
+/** Schools, courses and grades. The Summary's Education button opens it. */
+export const EDUCATION_PATH = 'record/education.txt';
+/** The skills list. */
+export const SKILLS_PATH = 'record/skills.txt';
+/** The folder with the long bio, education, awards and skills. */
+export const RECORD_PATH = 'record';
 
 function file(folder: string, name: string, note: string, lines: string[]): DeskFile {
   return { kind: 'file', name, path: folder ? `${folder}/${name}` : name, note, lines };
@@ -180,6 +186,7 @@ const ABOUT = [
   'Each one says so.',
   '',
   'Two things on this desk are not in help.',
+  `One is a word typed in the ${getApp('terminal').title}. The other needs a very large order in the ${getApp('orderbook').title}.`,
 ];
 
 function buildTree(): DeskNode[] {
@@ -241,7 +248,7 @@ function buildTree(): DeskNode[] {
     folder('book', folderNote('Projects', book.length), book),
     folder('tape', folderNote('Competitions', tape.length), tape),
     folder('seats', folderNote('Experience', seats.length), seats),
-    folder('record', folderNote('About', record.length), record),
+    folder('record', folderNote('Bio, education and awards', record.length), record),
     file('', 'current.txt', 'Work in progress', currentLines()),
     file('', 'contact.txt', 'Email and links', contactLines()),
     file('', ABOUT_PATH, 'How the site is built, fonts and licences', ABOUT),

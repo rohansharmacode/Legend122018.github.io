@@ -29,7 +29,7 @@ import {
   restoreLayout,
   serialiseLayout,
 } from './layout';
-import { ShortcutsDialog } from './ShortcutsDialog';
+import { HelpDialog } from './HelpDialog';
 import { StatusBar } from './StatusBar';
 import { Wallpaper } from './Wallpaper';
 import { Window, windowDomId } from './Window';
@@ -93,6 +93,14 @@ function removeStorage(key: string, store: Store): void {
   } catch {
     // Nothing to do.
   }
+}
+
+/** True when keys pressed on the element type text, so "?" must type and not open Help. */
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
 }
 
 /** True while the desk is the view on screen. The plain view leaves the desk mounted. */
@@ -346,7 +354,7 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
       if (effect) {
         setLauncherOpen(false);
         launcherReturn.current = null;
-        // Opening and focusing ask for focus themselves. The shortcut list takes its own.
+        // Opening and focusing ask for focus themselves. Help takes its own.
         if (!['open', 'focus', 'help', 'plain', 'reset'].includes(effect)) {
           requestFocus(TOP);
         }
@@ -500,8 +508,14 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
         setModeState(null);
         return;
       }
+      if (action.type === 'help' && isTyping(event.target)) {
+        return;
+      }
       const focused = topWindow(stateRef.current);
       switch (action.type) {
+        case 'help':
+          setHelpOpen(true);
+          break;
         case 'launcher':
           if (launcherOpenRef.current) {
             document.getElementById('os-command')?.focus();
@@ -556,6 +570,11 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [closeWindow, toggleMode, requestFocus, openLauncher, announce]);
 
+  /** The skip link: keyboard focus to the dock's Tab stop. */
+  const skipToDock = useCallback(() => {
+    document.querySelector<HTMLElement>('.os-dock [tabindex="0"]')?.focus();
+  }, []);
+
   const closeHelp = useCallback(() => {
     setHelpOpen(false);
     helpButton.current?.focus();
@@ -564,6 +583,11 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
   return (
     <div className="os-shell" data-theme={theme}>
       <Wallpaper />
+
+      {/* The first Tab stop. It shows only while it has keyboard focus. */}
+      <button type="button" className="os-skip btn" onClick={skipToDock}>
+        Skip to dock
+      </button>
 
       <StatusBar
         reducedMotion={reducedMotion}
@@ -614,7 +638,7 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
 
       {launcherOpen ? <Launcher onRun={runFromLauncher} onClose={closeLauncher} /> : null}
 
-      {helpOpen ? <ShortcutsDialog onClose={closeHelp} /> : null}
+      {helpOpen ? <HelpDialog onClose={closeHelp} /> : null}
 
       <div className="os-live visually-hidden" role="status" aria-live="polite">
         {/* A new element each time, so a repeated message is read again. */}

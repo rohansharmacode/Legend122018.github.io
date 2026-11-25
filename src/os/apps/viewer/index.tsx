@@ -4,13 +4,29 @@
  * Projects get three tabs: Overview, Figures and Links. Text files get one plain pane.
  * The window is titled with the item it shows.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { getApp } from '../../registry';
 import type { AppProps, OsApi } from '../../types';
 import type { DeskFile, Instrument } from '../../shared/deskTree';
 import { DEMO_LABELS, shortUrl } from '../../shared/copy';
 import { NewTabLink } from '../../shared/NewTabLink';
-import { NO_ARGUMENT, figureRows, linkLabel, resolveTarget, splitStatus } from './resolve';
+import {
+  NO_ARGUMENT,
+  figureRows,
+  linkLabel,
+  resolveTarget,
+  splitLinks,
+  splitStatus,
+} from './resolve';
 import './viewer.css';
 
 const TABS = ['Overview', 'Figures', 'Links'] as const;
@@ -154,13 +170,33 @@ function InstrumentPage({ instrument, os }: { instrument: Instrument; os: OsApi 
   );
 }
 
+/** One line of a text file. Each web address in it is a real link. */
+function TextLine({ line }: { line: string }): ReactNode {
+  return splitLinks(line).map((part, index) =>
+    part.href ? (
+      <NewTabLink key={index} href={part.href} className="viewer-link">
+        {part.text}
+      </NewTabLink>
+    ) : (
+      <Fragment key={index}>{part.text}</Fragment>
+    ),
+  );
+}
+
 function TextPage({ file }: { file: DeskFile }) {
   return (
     <>
       <h3 className="viewer-head">
         <span className="viewer-head__sym">{file.name}</span>
       </h3>
-      <div className="viewer-text">{file.lines.join('\n')}</div>
+      <div className="viewer-text">
+        {file.lines.map((line, index) => (
+          <Fragment key={index}>
+            {index > 0 ? '\n' : null}
+            <TextLine line={line} />
+          </Fragment>
+        ))}
+      </div>
     </>
   );
 }

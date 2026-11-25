@@ -12,17 +12,18 @@ import { AppIcon } from './icons';
 import { rovingIndex } from './roving';
 import type { Win } from './wm';
 
-export { DOCK_GROUPS };
-
 /** The first app of each group. A rule comes before it. */
 const GROUP_STARTS = new Set(DOCK_GROUPS.map((group) => group[0]));
 
 export const MENU_NAME = 'Menu';
 export const MENU_WORD = 'GO';
 
-/** The accessible name of a dock tile, for example "Summary, TS, running". */
-export function dockLabel(title: string, mnemonic: string, running: boolean): string {
-  return running ? `${title}, ${mnemonic}, running` : `${title}, ${mnemonic}`;
+/**
+ * The accessible name of a dock tile: the name the tile shows, then whether the app is
+ * running, for example "Summary, running". The tag is not on the tile, so it is not read.
+ */
+export function dockLabel(title: string, running: boolean): string {
+  return running ? `${title}, running` : title;
 }
 
 export interface DockProps {
@@ -90,7 +91,7 @@ export function Dock(props: DockProps) {
               type="button"
               className="os-dock__tile"
               tabIndex={stop === index + 1 ? 0 : -1}
-              aria-label={dockLabel(app.title, app.mnemonic, running)}
+              aria-label={dockLabel(app.title, running)}
               data-app={id}
               data-running={running}
               data-focused={focused}

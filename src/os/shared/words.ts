@@ -14,7 +14,7 @@
  */
 import { getApp, registry } from '../registry';
 import type { AppArgs, AppId } from '../types';
-import { ABOUT_PATH } from './deskTree';
+import { ABOUT_PATH, EDUCATION_PATH, RECORD_PATH, SKILLS_PATH } from './deskTree';
 import { findInstrument } from './instruments';
 
 /** Things the desk does that are not "open a window". */
@@ -46,6 +46,10 @@ export type PrintId =
   | 'now'
   | 'files'
   | 'about'
+  /** "about" alone: the two places it can mean, the person or the site. */
+  | 'aboutWhich'
+  | 'education'
+  | 'skills'
   | 'help'
   | 'console'
   | 'clear'
@@ -66,9 +70,9 @@ export const PROJECTS_ARGS: AppArgs = { section: 'projects' };
 
 /** Extra words for each app, after its name, its tag and its id. */
 const APP_WORDS: Partial<Record<AppId, { words: readonly string[]; print?: PrintId }>> = {
-  home: { words: ['home', 'about'] },
+  home: { words: ['home'] },
   results: { words: ['results'], print: 'competitions' },
-  experience: { words: ['seats', 'roles'], print: 'roles' },
+  experience: { words: ['seats', 'roles', 'internship', 'internships'], print: 'roles' },
   contact: { words: ['email', 'links'], print: 'contact' },
   terminal: { words: ['terminal'], print: 'console' },
   files: { words: ['ls'], print: 'files' },
@@ -101,6 +105,20 @@ function desk(action: DeskAction): MenuTarget {
 export const WORDS: readonly WordEntry[] = [
   ...appEntries(),
   { words: ['projects', 'book'], menu: { type: 'open', appId: 'home', args: PROJECTS_ARGS }, print: 'projects' },
+  // "about" means the person or the site. The Menu opens the Summary and lists both.
+  // The Console names both.
+  { words: ['about'], menu: { type: 'open', appId: 'home' }, print: 'aboutWhich' },
+  {
+    words: ['education', 'grades', 'school', 'degree'],
+    menu: { type: 'open', appId: 'viewer', args: { path: EDUCATION_PATH } },
+    print: 'education',
+  },
+  {
+    words: ['skills'],
+    menu: { type: 'open', appId: 'viewer', args: { path: SKILLS_PATH } },
+    print: 'skills',
+  },
+  { words: ['record'], menu: { type: 'open', appId: 'files', args: { path: RECORD_PATH } } },
   { words: ['profile', 'ticket'], menu: { type: 'open', appId: 'home' }, print: 'profile' },
   { words: ['now', 'current'], menu: { type: 'open', appId: 'home' }, print: 'now' },
   {
@@ -109,7 +127,7 @@ export const WORDS: readonly WordEntry[] = [
     print: 'about',
   },
   { words: ['copy'], menu: desk('copy') },
-  { words: ['plain', 'print', 'cv'], menu: desk('plain') },
+  { words: ['plain', 'print', 'cv', 'resume'], menu: desk('plain') },
   { words: ['reset', 'tidy'], menu: desk('reset') },
   { words: ['help', '?'], menu: desk('help'), print: 'help' },
   { words: ['dark', 'desk'], menu: desk('dark') },
@@ -138,6 +156,13 @@ export function findWord(text: string): WordEntry | undefined {
 /** The entry of an app. */
 export function entryForApp(id: AppId): WordEntry | undefined {
   return WORDS.find((entry) => entry.menu.type === 'open' && entry.menu.appId === id && !entry.menu.args);
+}
+
+/** Every word that opens an app with no arguments, for example "summary", "ts" and "about". */
+export function wordsForApp(id: AppId): string[] {
+  return WORDS.filter(
+    (entry) => entry.menu.type === 'open' && entry.menu.appId === id && !entry.menu.args,
+  ).flatMap((entry) => entry.words);
 }
 
 /** Every word a visitor may be told about: for suggestions and Tab completion. */

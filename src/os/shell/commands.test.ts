@@ -3,7 +3,7 @@ import { getApp, registry } from '../registry';
 import type { AppId } from '../types';
 import {
   COMMAND_EVENT,
-  LISTING_APP,
+  READER_APP,
   RESET_MESSAGE,
   filterEntries,
   isKnown,
@@ -13,6 +13,7 @@ import {
   type CommandEventDetail,
 } from './commands';
 import { DOCK_APPS } from './dockOrder';
+import { EDUCATION_PATH, RECORD_PATH, SKILLS_PATH } from '../shared/deskTree';
 import { watchlist } from '../shared/instruments';
 import { PROJECTS_ARGS } from '../shared/words';
 import { emptyState, wmReducer, type WmState } from './wm';
@@ -52,7 +53,7 @@ describe('opening apps', () => {
 
   it('knows the name, tag and id of every app but the Reader', () => {
     for (const app of registry) {
-      if (app.id === LISTING_APP) {
+      if (app.id === READER_APP) {
         continue;
       }
       for (const word of [app.title, app.mnemonic, app.id]) {
@@ -93,7 +94,7 @@ describe('opening apps', () => {
     for (const word of ['about this site', 'colophon']) {
       expect(opens(word), word).toEqual({
         type: 'open',
-        appId: LISTING_APP,
+        appId: READER_APP,
         args: { path: 'about-this-site.txt' },
       });
     }
@@ -114,9 +115,9 @@ describe('opening apps', () => {
   it('opens the Reader on a project code, and says so in plain words', () => {
     expect(runCommand('mmsim', none)).toEqual({
       message: `Opened ${watchlist.find((item) => item.sym === 'MMSIM')?.project.name}.`,
-      effect: { type: 'open', appId: LISTING_APP, args: { sym: 'MMSIM' } },
+      effect: { type: 'open', appId: READER_APP, args: { sym: 'MMSIM' } },
     });
-    expect(opens('quote FEMTO')).toEqual({ type: 'open', appId: LISTING_APP, args: { sym: 'FEMTO' } });
+    expect(opens('quote FEMTO')).toEqual({ type: 'open', appId: READER_APP, args: { sym: 'FEMTO' } });
     expect(runCommand('quote XYZ', none).message).toBe(
       'No project with the code "XYZ". The Projects table in the Summary lists every code.',
     );
@@ -129,13 +130,13 @@ describe('opening apps', () => {
       effect: { type: 'open', appId: 'chess' },
     });
     // The project page is still one command away.
-    expect(opens('quote chess')).toEqual({ type: 'open', appId: LISTING_APP, args: { sym: 'CHESS' } });
+    expect(opens('quote chess')).toEqual({ type: 'open', appId: READER_APP, args: { sym: 'CHESS' } });
   });
 
   it('opens the Reader on a file with read or cat', () => {
     expect(runCommand('read contact.txt', none)).toEqual({
       message: 'Opened contact.txt.',
-      effect: { type: 'open', appId: LISTING_APP, args: { path: 'contact.txt' } },
+      effect: { type: 'open', appId: READER_APP, args: { path: 'contact.txt' } },
     });
     expect(opens('cat contact.txt')).toEqual(opens('read contact.txt'));
     expect(runCommand('read', none).message).toBe('read needs a path. Example: read contact.txt.');
@@ -242,10 +243,14 @@ describe('window words', () => {
 });
 
 describe('Menu entries', () => {
-  it('list the dock apps in dock order, then Plain view, Reset desk and Help', () => {
+  it('list the dock apps in dock order, then the sections inside windows, then desk actions', () => {
     const entries = menuEntries();
     expect(entries.map((entry) => entry.name)).toEqual([
       ...DOCK_APPS.map((id) => getApp(id).title),
+      'Projects',
+      'Education',
+      'Skills',
+      'About this site',
       'Plain view',
       'Reset desk',
       'Help',
@@ -253,6 +258,17 @@ describe('Menu entries', () => {
     for (const entry of entries) {
       expect(isKnown(entry.word), entry.word).toBe(true);
     }
+    // Only real window tags are shown. Plain view is not a window.
+    expect(entries.find((entry) => entry.name === 'Plain view')?.tag).toBe('');
+    expect(entries.find((entry) => entry.name === 'Projects')?.tag).toBe('BOOK');
+  });
+
+  it('show both meanings of "about", and a Projects entry for "projects"', () => {
+    const entries = menuEntries();
+    const names = (text: string) => filterEntries(entries, text).map((entry) => entry.name);
+    expect(names('about')).toEqual(['Summary', 'About this site']);
+    expect(names('projects')).toEqual(['Projects']);
+    expect(names('grades')).toEqual(['Education']);
   });
 
   it('keep only the entries whose name, tag or alias starts with the text', () => {
@@ -261,8 +277,34 @@ describe('Menu entries', () => {
     expect(names('')).toHaveLength(entries.length);
     expect(names('exp')).toEqual(['Experience']);
     expect(names('TAPE')).toEqual(['Competitions']);
-    expect(names('res')).toEqual(['Competitions', 'Reset desk']);
+    expect(names('res')).toEqual(['Competitions', 'Plain view', 'Reset desk']);
     expect(names('zzz')).toEqual([]);
+  });
+
+  it('opens education, skills, the record folder and Experience from plain words', () => {
+    const state = none;
+    expect(runCommand('education', state).effect).toEqual({
+      type: 'open',
+      appId: READER_APP,
+      args: { path: EDUCATION_PATH },
+    });
+    expect(runCommand('grades', state).effect).toEqual({
+      type: 'open',
+      appId: READER_APP,
+      args: { path: EDUCATION_PATH },
+    });
+    expect(runCommand('skills', state).effect).toEqual({
+      type: 'open',
+      appId: READER_APP,
+      args: { path: SKILLS_PATH },
+    });
+    expect(runCommand('record', state).effect).toEqual({
+      type: 'open',
+      appId: 'files',
+      args: { path: RECORD_PATH },
+    });
+    expect(runCommand('internship', state).effect).toEqual({ type: 'open', appId: 'experience' });
+    expect(runCommand('resume', state).effect).toEqual({ type: 'plain' });
   });
 
   it('knows which typed words mean something', () => {

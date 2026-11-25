@@ -42,10 +42,12 @@ describe('interpret: printing words', () => {
         'Words',
         '  projects        list every project (also: book)',
         '  competitions    list every competition (also: results, tape)',
-        '  experience      list every role (also: seats)',
+        '  experience      list every role (also: seats, internships)',
         '  contact         email address and links (also: links)',
         '  profile         a short card (also: ticket)',
         '  now             work in progress (also: current)',
+        '  education       schools, course and grades (also: grades)',
+        '  skills          the skills list',
         '  copy            copy the email address',
         'Windows',
         '  open NAME       open a window, for example open chess',
@@ -55,6 +57,7 @@ describe('interpret: printing words', () => {
         '  reset           close everything and show the start layout',
         'Files',
         '  files, ls       the file tree',
+        '  record          open the folder with the bio, education and awards',
         '  read PATH       print a file, for example read contact.txt (also: cat)',
         '  quote CODE      one line on a project, for example quote MMSIM',
         'Desk',
@@ -69,9 +72,23 @@ describe('interpret: printing words', () => {
 
   it('gives each help row two cells, so a wrapped line stays in its column', () => {
     const rows = helpLines().filter((line) => line.cells);
-    expect(rows).toHaveLength(18);
+    expect(rows).toHaveLength(21);
     expect(rows[0]?.cells).toEqual(['projects', 'list every project (also: book)']);
     expect(helpLines()[0]).toEqual({ text: 'Words' });
+  });
+
+  it('names both meanings of "about", and prints education and skills', () => {
+    expect(text('about')).toEqual([
+      `"about" can mean ${site.identity.name} or this site. Type one of these:`,
+      `  summary         ${site.identity.name}: results, bio and contact`,
+      '  education       schools, course and grades',
+      '  about this site how this site is built',
+    ]);
+    expect(run('about').action).toBeUndefined();
+    expect(run('open about').action).toEqual({ type: 'open', app: 'home' });
+    expect(text('education').join('\n')).toContain('Expected First Class Honours');
+    expect(text('grades')).toEqual(text('education'));
+    expect(text('skills')[0]).toMatch(/^Programming: /);
   });
 
   it('keeps the egg out of help', () => {

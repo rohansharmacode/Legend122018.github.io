@@ -64,6 +64,18 @@ describe('open and close', () => {
     });
   });
 
+  it('opens a content window as tall as the room above the dock, and keeps its step', () => {
+    const state = open('contact', 'experience');
+    const experience = win(state, 'experience');
+    // 800 high, less 16 above and 16 below, less the 24 step.
+    expect(experience.rect.y).toBe(16 + 24);
+    expect(experience.rect.height).toBe(VIEWPORT.height - 2 * 16 - 24);
+    expect(shown(state, 'experience')).toEqual(experience.rect);
+    // A tall workspace keeps the size the registry asks for.
+    const tall = run([{ type: 'open', appId: 'experience' }], emptyState({ width: 1920, height: 964 }));
+    expect(win(tall, 'experience').rect.height).toBe(getApp('experience').defaultSize.height);
+  });
+
   it('repeats the step after four windows', () => {
     const state = open('contact', 'terminal', 'files', 'results', 'experience');
     expect(win(state, 'experience').rect.y).toBe(16);

@@ -12,11 +12,11 @@ import { findNode } from '../shared/deskTree';
 import { findInstrument } from '../shared/instruments';
 import {
   SNAP_SIDES,
-  entryForApp,
   findWord,
   openedName,
   parseWords,
   unknownMessage,
+  wordsForApp,
   type DeskAction,
   type MenuTarget,
 } from '../shared/words';
@@ -44,7 +44,7 @@ export interface CommandResult {
 }
 
 /** The app that shows one project or one file. */
-export const LISTING_APP: AppId = 'viewer';
+export const READER_APP: AppId = 'viewer';
 
 /** Said when the desk is reset, by any route. */
 export const RESET_MESSAGE = 'Desk reset. The Summary is open.';
@@ -65,7 +65,7 @@ function openProject(code: string): CommandResult {
   }
   return {
     message: `Opened ${instrument.project.name}.`,
-    effect: { type: 'open', appId: LISTING_APP, args: { sym: instrument.sym } },
+    effect: { type: 'open', appId: READER_APP, args: { sym: instrument.sym } },
   };
 }
 
@@ -100,7 +100,7 @@ export function runCommand(input: string, state: WmState, from?: string): Comman
       if (!node || node.kind === 'folder') {
         return { message: `No file at "${parsed.path}". Open ${getApp('files').title} for the list.` };
       }
-      return openTarget({ type: 'open', appId: LISTING_APP, args: { path: node.path } });
+      return openTarget({ type: 'open', appId: READER_APP, args: { path: node.path } });
     }
     case 'snap':
       return snapCommand(parsed.side, state, from);
@@ -218,23 +218,37 @@ function wordsFor(word: string): readonly string[] {
   return findWord(word)?.words ?? [word];
 }
 
-/** The dock apps in dock order, then Plain view, Reset desk and Help. */
+/**
+ * The dock apps in dock order, then the sections that live inside other windows
+ * (Projects, Education, Skills, About this site), then Plain view, Reset desk and Help.
+ */
 export function menuEntries(): MenuEntry[] {
   const apps = DOCK_APPS.map((id): MenuEntry => {
     const app = getApp(id);
+    const words = wordsForApp(id);
     return {
       name: app.title,
       tag: app.mnemonic,
       word: app.mnemonic,
-      words: entryForApp(id)?.words ?? [app.title.toLowerCase()],
+      words: words.length > 0 ? words : [app.title.toLowerCase()],
       appId: id,
     };
   });
+  const plain = (name: string, word: string, tag = ''): MenuEntry => ({
+    name,
+    tag,
+    word,
+    words: wordsFor(word),
+  });
   return [
     ...apps,
-    { name: 'Plain view', tag: 'PLAIN', word: 'plain', words: wordsFor('plain') },
-    { name: 'Reset desk', tag: '', word: 'reset', words: wordsFor('reset') },
-    { name: 'Help', tag: '', word: 'help', words: wordsFor('help') },
+    plain('Projects', 'projects', 'BOOK'),
+    plain('Education', 'education'),
+    plain('Skills', 'skills'),
+    plain('About this site', 'about this site'),
+    plain('Plain view', 'plain'),
+    plain('Reset desk', 'reset'),
+    plain('Help', 'help'),
   ];
 }
 

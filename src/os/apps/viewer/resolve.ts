@@ -31,7 +31,7 @@ function shown(value: string): string {
 }
 
 /** Window arguments. A missing key and an undefined value mean the same thing. */
-export type ListingArgs = Readonly<Record<string, string | undefined>>;
+export type ReaderArgs = Readonly<Record<string, string | undefined>>;
 
 /** The first value that holds text. A blank value counts as missing. */
 function firstText(...values: Array<string | undefined>): string | undefined {
@@ -44,7 +44,7 @@ function firstText(...values: Array<string | undefined>): string | undefined {
  *   sym (or id)     an instrument symbol or a project id: "MMSIM", "market-making-simulator"
  * A path wins over a symbol.
  */
-export function resolveTarget(args: ListingArgs | undefined): Target {
+export function resolveTarget(args: ReaderArgs | undefined): Target {
   const path = firstText(args?.path, args?.file);
   if (path) {
     const node = findNode(path);
@@ -93,6 +93,32 @@ export function figureRows(project: Project): string[] {
     .map((clause) => stripStop(clause.trim()))
     .filter((clause) => /\d/.test(clause))
     .map(upperFirst);
+}
+
+/** A piece of a line of text. Set `href` when the piece is a web address. */
+export interface TextPart {
+  text: string;
+  href?: string;
+}
+
+const WEB_ADDRESS = /https?:\/\/\S+/g;
+
+/** Cut a line into plain text and web addresses, so each address can be a real link. */
+export function splitLinks(line: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const found of line.matchAll(WEB_ADDRESS)) {
+    const start = found.index ?? 0;
+    if (start > last) {
+      parts.push({ text: line.slice(last, start) });
+    }
+    parts.push({ text: found[0], href: found[0] });
+    last = start + found[0].length;
+  }
+  if (last < line.length || parts.length === 0) {
+    parts.push({ text: line.slice(last) });
+  }
+  return parts;
 }
 
 /** "GitHub" for a repository link, "Website" for anything else. */
