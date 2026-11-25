@@ -2,21 +2,28 @@
  * The Console command interpreter. A pure function: a typed line and the content go in,
  * log lines and at most one action come out. The component carries out the action.
  *
- * Order of matching. Without GO: commands first, then app mnemonics, watchlist symbols
- * and app ids. With GO at the end: apps and symbols first, then commands.
- * So "tape" prints the results and "TAPE GO" opens the Tape app. Case never matters.
+ * The words come from shared/words.ts, the same table the Menu reads. In the Console a
+ * bare section word prints that section, and "open WORD" or "WORD go" opens its window.
+ * Case never matters.
  */
 import type { Site } from '../../../content/site';
+import {
+  parseWords,
+  unknownMessage,
+  type DeskAction,
+  type MenuTarget,
+  type PrintId,
+} from '../../shared/words';
 import type { AppArgs, AppId } from '../../types';
-import { APPS, LISTING_ID, LISTING_MNEMONIC, appName, findInstrument } from './names';
+import { appName, findInstrument } from './names';
 import {
   TICKET_TITLE,
   bookLines,
   currentLines,
-  introLines,
   linkLines,
   out,
   quoteLine,
+  roleLines,
   tapeLines,
   ticketRows,
   type OutputLine,
@@ -27,8 +34,9 @@ export type ConsoleAction =
   | { type: 'open'; app: AppId; args?: AppArgs }
   | { type: 'view'; view: 'plain' }
   | { type: 'clear' }
+  | { type: 'copy' }
   /**
-   * A window or theme command that only the shell can carry out.
+   * A window, theme or desk command that only the shell can carry out.
    * The component sends `input` to the shell and prints the reply.
    */
   | { type: 'shell'; input: string }
@@ -42,208 +50,200 @@ export interface CommandResult {
 /** The prompt of the Console. It starts each echoed line. */
 export const PROMPT = 'desk:/ >';
 
-/** The line under the ticket. It closes the first screen of the Console. */
-export const READY = 'Type help for the list. Try MM GO or CHESS GO.';
-
-/** The command the Console runs once when it opens. */
-export const BOOT_COMMAND = 'ticket';
-
-export const HELP: readonly string[] = [
-  'Commands',
-  '  help          this list',
-  '  ticket        the desk ticket: role, results, stack, links',
-  '  intro         name and headline',
-  '  current       work in progress',
-  '  links         email, GitHub, LinkedIn',
-  '  book          the watchlist: each instrument and its last figure',
-  '  quote SYM     one line on an instrument. Example: quote MMSIM',
-  '  tape          competition results, newest first',
-  '  files         the file tree',
-  '  read PATH     print a file. Example: read wire.txt',
-  '  NAME GO       open an app: TS CLI CAB TAPE MM CHESS ORB MAIL, or LST SYM',
-  '  next, prev    switch window',
-  '  close         close the focused window',
-  '  snap SIDE     left, right, full or restore',
-  '  tile          arrange open windows side by side',
-  '  desk, paper   switch theme',
-  '  plain         open the plain view',
-  '  flat          clear this console',
-  'Tab leaves the console. Up and Down recall commands.',
+/** What the Console prints when it opens. */
+export const INTRO: readonly string[] = [
+  'RS Desk console. You do not need it: every section is also in the dock.',
+  'Type a word and press Enter, for example competitions. Type help for the list.',
 ];
 
-/** Commands that take no argument and need nothing but the content. */
-const PRINTERS: Readonly<Record<string, (content: Site) => OutputLine[]>> = {
-  help: () => HELP.map(out),
-  ticket: ticketLines,
-  intro: introLines,
-  current: currentLines,
-  links: linkLines,
-  book: bookLines,
-  tape: tapeLines,
-  files: (content) => treeLines(buildTree(content)).map(out),
-};
+/** Printed after the log is cleared. */
+export const CLEARED = 'Cleared. Type help for the list.';
 
-/** The desk ticket and the line under it. The log draws the first line as a card. */
-export function ticketLines(content: Site): OutputLine[] {
-  return [{ text: TICKET_TITLE, ticket: ticketRows(content) }, out(READY)];
+/** Printed by "copy". */
+export const COPIED = 'Address copied.';
+export const COPY_FAILED = 'Copy failed. Select the address in the Contact window.';
+
+/** Width of the command cell in help. */
+const COMMAND_CELL = 16;
+
+type HelpRow = string | readonly [string, string];
+
+/** Help: section names, then rows of a command and what it does. */
+const HELP_ROWS: readonly HelpRow[] = [
+  'Words',
+  ['projects', 'list every project (also: book)'],
+  ['competitions', 'list every competition (also: results, tape)'],
+  ['experience', 'list every role (also: seats)'],
+  ['contact', 'email address and links (also: links)'],
+  ['profile', 'a short card (also: ticket)'],
+  ['now', 'work in progress (also: current)'],
+  ['copy', 'copy the email address'],
+  'Windows',
+  ['open NAME', 'open a window, for example open chess'],
+  ['', '(NAME GO also works)'],
+  ['close, next', 'close or switch windows (also: prev, tile)'],
+  ['snap SIDE', 'left, right, full or restore'],
+  ['reset', 'close everything and show the start layout'],
+  'Files',
+  ['files, ls', 'the file tree'],
+  ['read PATH', 'print a file, for example read contact.txt (also: cat)'],
+  ['quote CODE', 'one line on a project, for example quote MMSIM'],
+  'Desk',
+  ['dark, light', 'change the theme (also: desk, paper)'],
+  ['plain', 'show every section on one page'],
+  ['clear', 'clear this console (also: flat)'],
+  'Up and Down recall commands. Tab completes a word.',
+];
+
+/** Help as plain text, one string per line. */
+export const HELP: readonly string[] = HELP_ROWS.map((row) =>
+  typeof row === 'string' ? row : `  ${row[0].padEnd(COMMAND_CELL)}${row[1]}`,
+);
+
+/** Help as log lines. Each row keeps its two cells, so the log can draw them as columns. */
+export function helpLines(): OutputLine[] {
+  return HELP_ROWS.map((row, index) =>
+    typeof row === 'string' ? out(row) : { text: HELP[index] ?? '', cells: row },
+  );
+}
+
+/** The profile card. The log draws it as a card. */
+export function profileLines(content: Site): OutputLine[] {
+  return [{ text: TICKET_TITLE, ticket: ticketRows(content) }];
 }
 
 function shell(input: string): CommandResult {
   return { lines: [], action: { type: 'shell', input } };
 }
 
-/** Commands that take no argument and end in an action. */
-const SIMPLE_ACTIONS: Readonly<Record<string, () => CommandResult>> = {
-  next: () => shell('next'),
-  prev: () => shell('prev'),
-  close: () => shell('close'),
-  tile: () => shell('tile'),
-  desk: () => shell('desk'),
-  paper: () => shell('paper'),
-  plain: () => ({
-    lines: [out('Opening the plain view.')],
-    action: { type: 'view', view: 'plain' },
-  }),
-  flat: () => ({ lines: [], action: { type: 'clear' } }),
-  clear: () => ({ lines: [], action: { type: 'clear' } }),
-  // Not in help. See sprt.ts.
-  sprt: () => ({ lines: [], action: { type: 'sprt' } }),
-};
-
-/** Sides that snap takes. Also used by Tab completion. */
-export const SNAP_WORDS: readonly string[] = ['left', 'right', 'full', 'restore'];
-
-/** Every command in help, in help order, plus the alias "clear". */
-export const COMMAND_WORDS: readonly string[] = [
-  'help',
-  'ticket',
-  'intro',
-  'current',
-  'links',
-  'book',
-  'quote',
-  'tape',
-  'files',
-  'read',
-  'next',
-  'prev',
-  'close',
-  'snap',
-  'tile',
-  'desk',
-  'paper',
-  'plain',
-  'flat',
-  'clear',
-];
-
-function noInstrument(sym: string): CommandResult {
-  return { lines: [out(`No instrument "${sym.toUpperCase()}". Type book for the list.`)] };
+function printLines(id: PrintId, content: Site): CommandResult {
+  switch (id) {
+    case 'projects':
+      return { lines: bookLines(content) };
+    case 'competitions':
+      return { lines: tapeLines(content) };
+    case 'roles':
+      return { lines: roleLines(content) };
+    case 'contact':
+      return { lines: linkLines(content) };
+    case 'profile':
+      return { lines: profileLines(content) };
+    case 'now':
+      return { lines: currentLines(content) };
+    case 'files':
+      return { lines: treeLines(buildTree(content)).map(out) };
+    case 'about':
+      return readFile(content, 'about-this-site.txt');
+    case 'help':
+      return { lines: helpLines() };
+    case 'console':
+      return { lines: [out(`You are in the ${appName('terminal')}.`)] };
+    case 'clear':
+      return { lines: [], action: { type: 'clear' } };
+    case 'sprt':
+      return { lines: [], action: { type: 'sprt' } };
+    default:
+      return { lines: [] };
+  }
 }
 
-function openListing(content: Site, sym: string): CommandResult {
-  const instrument = findInstrument(content, sym);
-  if (!instrument) {
-    return noInstrument(sym);
-  }
+function noProject(code: string): CommandResult {
   return {
-    lines: [out(`Opened ${appName(LISTING_ID)}: ${instrument.sym}.`)],
-    action: { type: 'open', app: LISTING_ID, args: { sym: instrument.sym } },
+    lines: [out(`No project with the code "${code.toUpperCase()}". Type projects for the list.`)],
   };
 }
 
-function openApp(id: AppId): CommandResult {
-  return { lines: [out(`Opened ${appName(id)}.`)], action: { type: 'open', app: id } };
+function openProject(content: Site, code: string): CommandResult {
+  const instrument = findInstrument(content, code);
+  if (!instrument) {
+    return noProject(code);
+  }
+  return {
+    lines: [out(`Opened ${instrument.project.name}.`)],
+    action: { type: 'open', app: 'viewer', args: { sym: instrument.sym } },
+  };
 }
 
-function runCommand(words: readonly string[], content: Site): CommandResult | null {
-  const name = (words[0] ?? '').toLowerCase();
-  const rest = words.slice(1).join(' ');
-
-  if (name === 'quote') {
-    if (rest === '') {
-      return { lines: [out('quote needs a symbol. Example: quote MMSIM.')] };
-    }
-    const instrument = findInstrument(content, rest);
-    return instrument ? { lines: [quoteLine(instrument)] } : noInstrument(rest);
+function readFile(content: Site, path: string): CommandResult {
+  if (path === '') {
+    return { lines: [out('read needs a path. Example: read contact.txt.')] };
   }
-
-  if (name === 'read') {
-    if (rest === '') {
-      return { lines: [out('read needs a path. Example: read wire.txt.')] };
-    }
-    const found = lookUp(buildTree(content), rest);
-    if (found.kind === 'file') {
-      return { lines: found.file.lines };
-    }
-    if (found.kind === 'folder') {
-      return { lines: [out(`"${rest}" is a folder. Type files for the tree.`)] };
-    }
-    return { lines: [out(`No file at "${rest}". Type files for the tree.`)] };
+  const found = lookUp(buildTree(content), path);
+  if (found.kind === 'file') {
+    return { lines: found.file.lines };
   }
-
-  if (name === 'snap') {
-    const side = rest.toLowerCase();
-    if (!SNAP_WORDS.includes(side)) {
-      return { lines: [out('snap takes left, right, full or restore.')] };
-    }
-    return shell(`snap ${side}`);
+  if (found.kind === 'folder') {
+    return { lines: [out(`"${path}" is a folder. Type files for the tree.`)] };
   }
-
-  // Everything below takes no argument.
-  if (words.length !== 1) {
-    return null;
-  }
-  if (Object.hasOwn(PRINTERS, name)) {
-    return { lines: PRINTERS[name]?.(content) ?? [] };
-  }
-  if (Object.hasOwn(SIMPLE_ACTIONS, name)) {
-    return SIMPLE_ACTIONS[name]?.() ?? null;
-  }
-  return null;
+  return { lines: [out(`No file at "${path}". Type files for the tree.`)] };
 }
 
-function openByName(words: readonly string[], content: Site): CommandResult | null {
-  const first = words[0] ?? '';
-  const upper = first.toUpperCase();
+function openTarget(target: Extract<MenuTarget, { type: 'open' }>): CommandResult {
+  const name =
+    target.appId === 'viewer' && target.args?.path ? target.args.path : appName(target.appId);
+  return {
+    lines: [out(`Opened ${name}.`)],
+    action: target.args
+      ? { type: 'open', app: target.appId, args: target.args }
+      : { type: 'open', app: target.appId },
+  };
+}
 
-  if (upper === LISTING_MNEMONIC || first.toLowerCase() === LISTING_ID) {
-    if (words.length === 1) {
-      return { lines: [out('LST needs a symbol. Example: LST MMSIM GO.')] };
-    }
-    return openListing(content, words.slice(1).join(' '));
+function deskAction(action: DeskAction): CommandResult {
+  switch (action) {
+    case 'copy':
+      return { lines: [], action: { type: 'copy' } };
+    case 'plain':
+      return { lines: [out('Opening the plain view.')], action: { type: 'view', view: 'plain' } };
+    case 'help':
+      return { lines: helpLines() };
+    default:
+      // reset, dark, light, next, prev, close and tile: the shell does them and replies.
+      return shell(action);
   }
-
-  if (words.length !== 1) {
-    return null;
-  }
-  const byMnemonic = APPS.find((app) => app.mnemonic === upper);
-  if (byMnemonic) {
-    return openApp(byMnemonic.id);
-  }
-  // A bare symbol opens its Listing, unless an app owns the word (CHESS).
-  if (findInstrument(content, first)) {
-    return openListing(content, first);
-  }
-  const byId = APPS.find((app) => app.id === first.toLowerCase());
-  return byId ? openApp(byId.id) : null;
 }
 
 /** Run one typed line. An empty line gives no lines and no action. */
 export function interpret(input: string, content: Site): CommandResult {
-  const typed = input.trim().replace(/\s+/g, ' ');
-  if (typed === '') {
-    return { lines: [] };
+  const parsed = parseWords(input);
+  switch (parsed.kind) {
+    case 'empty':
+      return { lines: [] };
+    case 'project':
+      return openProject(content, parsed.code);
+    case 'quote': {
+      if (parsed.code === '') {
+        return { lines: [out('quote needs a project code. Example: quote MMSIM.')] };
+      }
+      const instrument = findInstrument(content, parsed.code);
+      return instrument ? { lines: [quoteLine(instrument)] } : noProject(parsed.code);
+    }
+    case 'read':
+      return readFile(content, parsed.path);
+    case 'snap':
+      return parsed.side === '' || !['left', 'right', 'full', 'restore'].includes(parsed.side)
+        ? { lines: [out('snap takes left, right, full or restore.')] }
+        : shell(`snap ${parsed.side}`);
+    case 'open':
+      return { lines: [out('open needs a name. Example: open chess.')] };
+    case 'unknown':
+      return { lines: [out(unknownMessage(parsed))] };
+    case 'entry': {
+      const { entry, open } = parsed;
+      if (entry.print && !(open && entry.menu.type !== 'none')) {
+        return printLines(entry.print, content);
+      }
+      if (entry.menu.type === 'open') {
+        return openTarget(entry.menu);
+      }
+      if (entry.menu.type === 'desk') {
+        return deskAction(entry.menu.action);
+      }
+      return entry.print ? printLines(entry.print, content) : { lines: [] };
+    }
+    default:
+      return { lines: [] };
   }
-  const tokens = typed.split(' ');
-  const hasGo = tokens.length > 1 && tokens[tokens.length - 1]?.toUpperCase() === 'GO';
-  const words = hasGo ? tokens.slice(0, -1) : tokens;
-
-  const result = hasGo
-    ? (openByName(words, content) ?? runCommand(words, content))
-    : (runCommand(words, content) ?? openByName(words, content));
-
-  return result ?? { lines: [out(`"${typed}" is not a listed symbol or command. Type help.`)] };
 }
 
 /** The line to print when no shell answered a window or theme command. */

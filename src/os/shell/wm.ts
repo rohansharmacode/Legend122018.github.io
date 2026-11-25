@@ -4,6 +4,7 @@
  * One window per app, so the window id is the app id.
  * Positions are in CSS pixels inside the workspace (the area between the bars).
  * A window keeps its free rectangle while it is snapped, so "Restore" can return to it.
+ * A closed window leaves its place and snap behind, so it comes back where it was.
  */
 import { getApp } from '../registry';
 import type { AppArgs, AppId, Size } from '../types';
@@ -14,10 +15,16 @@ export const MARGIN = 8;
 export const STEP = 16;
 /** Offset between windows that open one after another. */
 const CASCADE = 24;
+/** The offset repeats after this many windows. */
+const CASCADE_STEPS = 4;
+/** Gap above a new window, and above the Summary at the start. */
+const TOP = 16;
 /** A workspace at least this wide floats its windows beside the desktop icons. */
 export const FLOAT_MIN_WIDTH = 960;
-/** Where the cascade starts on such a workspace, so a new window does not cover the icons. */
-export const ICONS_CLEAR = 112;
+/** On such a workspace no window starts left of this, so the desktop icons stay clear. */
+export const ICONS_CLEAR = 124;
+/** The app on the first screen. Reset desk brings it back. */
+export const START_APP = 'home';
 
 export interface Rect {
   x: number;
@@ -40,12 +47,20 @@ export interface Win {
   z: number;
 }
 
+/** Where a closed window was, so it opens there again. */
+export interface Remembered {
+  rect: Rect;
+  snap: Snap;
+}
+
 export interface WmState {
   /** In the order the windows were opened. This is also the Tab order. */
   windows: Win[];
   /** Size of the workspace. */
   viewport: Size;
   nextZ: number;
+  /** Place and snap of closed windows, by app id. */
+  remembered?: Readonly<Record<string, Remembered>>;
 }
 
 export type WmAction =
@@ -62,6 +77,8 @@ export type WmAction =
   | { type: 'setTitle'; id: string; title: string }
   | { type: 'setGeometry'; id: string; rect: Rect; snap: Snap }
   | { type: 'tile' }
+  /** Close every window, forget their places and open the Summary at its start. */
+  | { type: 'reset' }
   | { type: 'viewport'; size: Size };
 
 function clamp(value: number, low: number, high: number): number {
@@ -124,6 +141,59 @@ export function emptyState(viewport: Size): WmState {
   return { windows: [], viewport, nextZ: 1 };
 }
 
+/**
+ * The Summary's place on the first screen, for a workspace W wide and H high (W 960 or more):
+ * x = max(124, round(W / 2 - 500)), y = 16, width = min(1000, W - 140), height = H - 32.
+ *   1440 by 784 (a 1440x900 page): 220, 16, 1000 by 752.
+ *   1024 by 652 (a 1024x768 page): 124, 16, 884 by 620.
+ */
+export function startRect(viewport: Size): Rect {
+  const { width, height } = viewport;
+  return {
+    x: Math.max(ICONS_CLEAR, Math.round(width / 2 - 500)),
+    y: TOP,
+    width: Math.min(1000, width - 140),
+    height: height - 2 * TOP,
+  };
+}
+
+/** The first screen: the Summary alone. On a narrow workspace it fills the screen. */
+function startState(viewport: Size): WmState {
+  const app = getApp(START_APP);
+  const narrow = viewport.width < FLOAT_MIN_WIDTH;
+  const rect = narrow ? newRect(emptyState(viewport), START_APP) : startRect(viewport);
+  const win: Win = {
+    id: app.id,
+    appId: app.id,
+    title: app.title,
+    rect: clampRect(rect, app.minSize, viewport),
+    snap: narrow ? 'max' : 'none',
+    z: 1,
+  };
+  return { windows: [win], viewport, nextZ: 2, remembered: {} };
+}
+
+/**
+ * Where a window opens when nothing is remembered for it: centred, 16 pixels from the top,
+ * stepped by 24 pixels for each window already open (four steps, then round again).
+ */
+function newRect(state: WmState, appId: AppId): Rect {
+  const app = getApp(appId);
+  const { viewport } = state;
+  const wide = viewport.width >= FLOAT_MIN_WIDTH;
+  // On a wide desk a window narrows, if it must, so it fits right of the icons.
+  const room = wide ? viewport.width - ICONS_CLEAR - MARGIN : viewport.width;
+  const size = clampRect(
+    { x: 0, y: 0, ...app.defaultSize, width: Math.min(app.defaultSize.width, room) },
+    app.minSize,
+    viewport,
+  );
+  const step = (state.windows.length % CASCADE_STEPS) * CASCADE;
+  const centred = Math.round((viewport.width - size.width) / 2) + step;
+  const x = wide ? Math.max(ICONS_CLEAR, centred) : centred;
+  return { x, y: TOP + step, width: size.width, height: size.height };
+}
+
 function update(state: WmState, id: string, change: (win: Win) => Win): WmState {
   let changed = false;
   const windows = state.windows.map((win) => {
@@ -171,18 +241,13 @@ export function wmReducer(state: WmState, action: WmAction): WmState {
         return raise(withArgs, existing.id);
       }
       const app = getApp(action.appId);
-      const step = (state.windows.length % 6) * CASCADE;
-      const left = state.viewport.width >= FLOAT_MIN_WIDTH ? ICONS_CLEAR : MARGIN;
+      const remembered = state.remembered?.[app.id];
       const created: Win = {
         id: app.id,
         appId: app.id,
         title: app.title,
-        rect: clampRect(
-          { x: left + step, y: MARGIN + step, ...app.defaultSize },
-          app.minSize,
-          state.viewport,
-        ),
-        snap: 'none',
+        rect: clampRect(remembered?.rect ?? newRect(state, app.id), app.minSize, state.viewport),
+        snap: remembered?.snap ?? 'none',
         z: state.nextZ,
         ...(action.args ? { args: action.args } : {}),
       };
@@ -190,9 +255,19 @@ export function wmReducer(state: WmState, action: WmAction): WmState {
     }
 
     case 'close': {
-      const windows = state.windows.filter((win) => win.id !== action.id);
-      return windows.length === state.windows.length ? state : { ...state, windows };
+      const closing = findWindow(state, action.id);
+      if (!closing) {
+        return state;
+      }
+      return {
+        ...state,
+        windows: state.windows.filter((win) => win.id !== action.id),
+        remembered: { ...state.remembered, [closing.id]: { rect: closing.rect, snap: closing.snap } },
+      };
     }
+
+    case 'reset':
+      return startState(state.viewport);
 
     case 'focus':
       return raise(state, action.id);

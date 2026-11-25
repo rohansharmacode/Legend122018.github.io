@@ -1,5 +1,5 @@
 /*
- * Keyboard logic for the Cabinet tree. Pure functions, so they are easy to test.
+ * Keyboard logic for the Files tree. Pure functions, so they are easy to test.
  *
  *   Up, Down     move through the visible rows
  *   Home, End    first and last visible row

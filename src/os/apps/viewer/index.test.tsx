@@ -8,26 +8,26 @@ import { ADVICE_NOTE, NO_ARGUMENT, NO_INSTRUMENT } from './resolve';
 
 const appTitle = getApp('viewer').title;
 
-describe('Listing: an instrument', () => {
+describe('Reader: a project', () => {
   it('shows the symbol, the name and the summary fields, and sets the window title', () => {
     const project = getProject('market-making-simulator');
     const { os, windowId } = renderApp(ViewerApp, { args: { sym: 'MMSIM' } });
     expect(screen.getByRole('heading', { name: appTitle })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: `MMSIM ${project?.name}` })).toBeInTheDocument();
-    const panel = within(screen.getByRole('tabpanel', { name: 'Summary' }));
+    const panel = within(screen.getByRole('tabpanel', { name: 'Overview' }));
     expect(panel.getByText('What it is')).toBeInTheDocument();
     expect(panel.getByText(project?.summary ?? '')).toBeInTheDocument();
     expect(panel.getByText('Built with')).toBeInTheDocument();
     expect(panel.getByText(project?.builtWith.join(', ') ?? '')).toBeInTheDocument();
     expect(panel.getByText('Status')).toBeInTheDocument();
     expect(panel.getByText(project?.result ?? '')).toBeInTheDocument();
-    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, `${appTitle}: MMSIM`);
+    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, 'Market-making simulator');
   });
 
   it('has a tablist with three tabs, one selected, each tied to its panel', () => {
     renderApp(ViewerApp, { args: { sym: 'MMSIM' } });
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Summary', 'Figures', 'Links']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Overview', 'Figures', 'Links']);
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
     for (const tab of tabs) {
@@ -57,7 +57,7 @@ describe('Listing: an instrument', () => {
 
   it('opens the demo app for a project that has one', () => {
     const { os } = renderApp(ViewerApp, { args: { id: 'chess-engine' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Open Chess' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chess demo' }));
     expect(os.openApp).toHaveBeenCalledWith('chess');
   });
 
@@ -79,7 +79,7 @@ describe('Listing: an instrument', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Links' }));
       expect(screen.getByText('No public link.')).toBeInTheDocument();
       expect(screen.queryByRole('link')).toBeNull();
-      expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
+      expect(screen.queryByRole('button', { name: /demo|sketch/ })).toBeNull();
       unmount();
     }
   });
@@ -94,22 +94,22 @@ describe('Listing: an instrument', () => {
     const { rerender, os, windowId } = renderApp(ViewerApp, { args: { sym: 'MMSIM' } });
     fireEvent.click(screen.getByRole('tab', { name: 'Figures' }));
     rerender(<ViewerApp windowId={windowId} os={os} args={{ sym: 'ORBIT' }} />);
-    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
-    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, `${appTitle}: ORBIT`);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, 'Orbit');
   });
 });
 
-describe('Listing: a text file', () => {
+describe('Reader: a text file', () => {
   it('shows one plain pane without tabs', () => {
-    const { os, windowId } = renderApp(ViewerApp, { args: { path: 'tearsheet.txt' } });
+    const { os, windowId } = renderApp(ViewerApp, { args: { path: 'contact.txt' } });
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'tearsheet.txt' })).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(identity.name))).toBeInTheDocument();
-    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, `${appTitle}: tearsheet.txt`);
+    expect(screen.getByRole('heading', { name: 'contact.txt' })).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(identity.email))).toBeInTheDocument();
+    expect(os.setTitle).toHaveBeenLastCalledWith(windowId, 'contact.txt');
   });
 });
 
-describe('Listing: nothing to show', () => {
+describe('Reader: nothing to show', () => {
   it('reports an unknown symbol', () => {
     renderApp(ViewerApp, { args: { sym: 'XYZ' } });
     expect(screen.getByText(NO_INSTRUMENT)).toBeInTheDocument();

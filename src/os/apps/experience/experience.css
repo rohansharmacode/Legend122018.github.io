@@ -1,0 +1,40 @@
+/* Experience. Tokens only. The table uses the shared .table primitive. */
+
+.experience-app {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.experience-caption {
+  padding-bottom: var(--space-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.experience-table th[scope='row'] {
+  font-weight: 700;
+}
+
+.experience-role {
+  display: block;
+}
+
+.experience-summary {
+  display: block;
+  max-width: 68ch;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.55;
+}
+
+.experience-dates {
+  white-space: nowrap;
+}

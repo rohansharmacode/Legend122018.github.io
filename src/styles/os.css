@@ -56,17 +56,18 @@
 :where(#os-root) {
   --font-pixel: "Pixelify Sans Variable", "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
   --bar-h: 36px;
-  --dock-h: 56px;
-  --dock-tile: 44px;
+  --dock-h: 64px;
+  --dock-tile: 60px;
   --title-h: 28px;
   --radius-win: 0px;
-  --shadow-hard: 4px 4px 0 #050A18;
-  --bevel-hi: #2C3A6B;
-  --bevel-lo: #0A1024;
-  --hatch: #33416F;
-  --tip-bg: #071226;
-  --scan-line: rgb(3 7 20 / 0.18);
-  --wp-sky: #0B1228;
+  --shadow-hard: 4px 4px 0 #000000;
+  --bevel-hi: #2A3346;
+  --bevel-lo: #050A17;
+  --hatch: #2B3445;
+  --tip-bg: #050A17;
+  /* No use. Kept so the name stays defined. */
+  --scan-line: rgb(0 0 0 / 0.18);
+  --wp-sky: #050A17;
   --dur-boot: 0ms;
 }
 
@@ -241,8 +242,7 @@
 .table thead th {
   color: var(--muted);
   border-bottom-color: var(--border);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .table .num {

@@ -49,10 +49,11 @@ src/
     boot.ts             Small script on the page that picks a view and loads the OS
     main.tsx            Entry of the OS bundle: mounts the shell
     testing.tsx         Mock OsApi and a render helper for app tests
-    shell/              Window manager, status bar, wallpaper, desktop icons, dock, launcher,
-                        keyboard, deep links
+    shell/              Window manager, status bar, wallpaper, desktop icons, dock, Menu,
+                        Help, keyboard, deep links
     shared/             Helpers used by more than one app or by the shell: text helpers, the
-                        desk file tree, the watchlist, the pixel art and its PixelIcon component
+                        desk file tree, the project codes, the word list (words.ts), the
+                        clipboard helper, the pixel art and its PixelIcon component
     integration.test.ts Checks that the shell and the apps use the same names
     apps/<id>/          One folder per app
 ```
@@ -70,9 +71,9 @@ Rules:
 ## How the two views fit together
 
 1. `src/pages/index.astro` renders all the content inside `<div id="plain-root">`. It also holds an empty, hidden `<div id="os-root">`.
-2. `src/os/boot.ts` runs on the page. It reads the `localStorage` key `view` (`"os"` or `"plain"`). With no stored choice, the OS view is the default only when `(min-width: 1024px) and (pointer: fine)` matches. The choice is made by the pure function `chooseView` in `src/os/view.ts`.
+2. `src/os/boot.ts` runs on the page. It reads the `localStorage` key `view` (`"os"` or `"plain"`). With no stored choice, the OS view is the default only when `(min-width: 1024px) and (pointer: fine)` matches. The choice is made by the pure function `chooseView` in `src/os/view.ts`. Two addresses win over the stored choice and are not stored: `/?view=plain` shows the plain view, and a `#/app/<id>` address on a desktop shows the desk.
 3. In OS mode, boot sets `data-view="os"` on `<html>`, makes the plain content hidden and inert, and loads `src/os/main.tsx` with a dynamic import. `main.tsx` mounts the React shell into `#os-root`.
-4. The "Desktop view" button in the plain header and the "Plain view" button in the OS status bar switch views without a reload. Alt+P does the same from either side. The button in the plain header is hidden in the HTML and shown by boot, so it never appears when scripting is off. `plain.css` also hides it under 960px wide and on a coarse pointer: the desk needs a wide screen and a mouse.
+4. The "Desktop view" button in the plain header and the "Plain view" button in the OS status bar switch views without a reload. Alt+P does the same from either side. A switch stores the choice and adds a history entry (`/?view=plain` for the plain view, the bare path for the desk), so Back returns to the other view. The desk stays mounted, hidden and inert, while the plain view shows, so its windows and running demos are still there when the visitor comes back. The button in the plain header is hidden in the HTML and shown by boot, so it never appears when scripting is off. `plain.css` also hides it under 960px wide and on a coarse pointer: the desk needs a wide screen and a mouse.
 
 A phone downloads only the page, one stylesheet and the boot script. The OS bundle is downloaded only when the OS view is shown. The wallpaper, the pixel art and the pixel face are part of that bundle, so a phone never downloads them either.
 
@@ -81,13 +82,14 @@ A phone downloads only the page, one stylesheet and the boot script. The OS bund
 The shell draws, from back to front:
 
 - **Wallpaper.** `shell/wallpaper.svg` ("Candle Row"), put into the page as markup by `Wallpaper.tsx` so `shell.css` can style its classes. It is decoration: `aria-hidden`, no pointer events. The marked rects (`.lit`, `.tape`, `.last`, `.beacon`, `.glint`, `.barge`) loop in hard steps, and only inside `prefers-reduced-motion: no-preference`. The paper theme shows a flat page with the lattice only. Forced colours remove it.
-- **Status bar.** Brand, the board of results (two cells from 1280px wide, one below), the title of the focused window, the London session (08:00 to 16:30, Monday to Friday, bank holidays not checked), a frame-time readout (wide desks with motion allowed only), theme, plain view, email, shortcuts and a London clock.
-- **Desktop icons.** A column of files and folders from the desk tree (`DesktopIcons.tsx`). A file opens in the Listing, a folder opens the Cabinet at that folder (`args.path`). One Tab stop: Up, Down, Home and End move inside it. Each label sits on a solid chip.
-- **Windows.** They float. The first screen on a workspace 960px wide or more is the Console on the left, showing the output of its `ticket` command, and the Tear Sheet beside it with the focus. `layout.ts` has the sizes. A narrower workspace gets the Tear Sheet alone, maximised. New windows cascade by 24px and start clear of the icon column. Snap left, snap right and maximise are on every window. The `tile` command puts the open windows side by side.
-- **Dock.** `Dock.tsx`: a toolbar with the launcher tile (`GO`) and one tile for each app in the registry. A mark under a tile shows a running app. Labels show on hover and on keyboard focus, and Esc hides them. One Tab stop: Left, Right, Home and End move inside it.
-- **Launcher.** `Launcher.tsx`: a palette with the command line and a list of every app. The `GO` tile or Ctrl+K opens it. Esc closes it. It is a dialog that is not modal.
+- **Status bar.** Left to right: brand, the ticker of results (two cells from 1280px wide, one below, only the items that are not on the Summary tiles), "Pause ticker" or "Play ticker" and "Next result", a gap, "Reset desk", "Theme" with "Dark" and "Light", "Plain view", "Contact" (opens the Contact window), "Help" and a London clock (from 1280px wide).
+- **Desktop icons.** A column of shortcuts (`DesktopIcons.tsx`): Summary, Competitions, Experience, Contact and About this site. Each opens the same window as the dock tile of the same name. About this site opens the Reader on `about-this-site.txt`. One Tab stop: Up, Down, Home and End move inside it. Each label sits on a solid chip.
+- **Windows.** They float. The first screen is the Summary alone. On a workspace 960px wide or more it floats in the middle: x = max(124, W / 2 minus 500), y = 16, width = min(1000, W minus 140), height = H minus 32 (`startRect` in `wm.ts`). A narrower workspace gets it maximised. A new window opens centred, 16px down, stepped by 24px for each open window, and never left of 124px on a wide desk. A closed window comes back where it was. "Reset desk" closes every window and shows the Summary at its start. The layout is saved in `sessionStorage`, so a reload keeps the windows and a new visit starts clean. Snap left, snap right and maximise are on every window, with tooltips that show at once. The Move button is for the keyboard and shows only while it has keyboard focus. The `tile` command puts the open windows side by side.
+- **Dock.** `Dock.tsx`: a toolbar with the Menu tile (`GO`, Ctrl+K) and one labelled tile for each app in `dockOrder.ts`, in groups. The Reader is not on the dock: it opens only with something to show. Every tile shows its name at all times. A mark under a tile shows a running app. One Tab stop: Left, Right, Home and End move inside it.
+- **Menu.** `Launcher.tsx`: a palette 16px above the dock. A line to type a word, then the dock apps, Plain view, Reset desk and Help. The list keeps only the entries that start with the typed text. The `GO` tile or Ctrl+K opens it. Esc closes it. It is a dialog that is not modal.
+- **Words.** `shared/words.ts` is the one word list for the Menu and the Console. A word names an app, a section to print, or a desk action. `open WORD` and `WORD go` open that word's window in both places. An unknown word gets a suggestion when a known word is within 2 edits.
 
-The watchlist is the "Book" section of the Tear Sheet. Its rows come from `shared/instruments.ts`.
+Projects is the right column of the Summary. Its rows come from `shared/instruments.ts`.
 
 Pixel art is data, not image files: `shared/pixelArt.ts` holds one string per row, and `shared/PixelIcon.tsx` draws it as inline SVG rects. Each letter maps to a colour token, so the icons follow the theme. Draw an icon at a whole multiple of its grid (16, 32 or 48 pixels for the 16 pixel icons).
 
@@ -95,7 +97,7 @@ Ids that code relies on: `#plain-root`, `#os-root`, `#desktop-view`.
 
 ## The app contract
 
-Every app has an id and a folder. The ids are `home`, `terminal`, `files`, `viewer`, `results`, `orderbook`, `chess`, `orbit` and `contact`.
+Every app has an id and a folder. The ids are `home`, `terminal`, `files`, `viewer`, `results`, `experience`, `orderbook`, `chess`, `orbit` and `contact`.
 
 - `src/os/apps/<id>/index.tsx` default-exports a React component that takes `AppProps`.
 - `src/os/registry.ts` has one entry per app: `{ id, title, mnemonic, defaultSize, minSize, load }`. `load` is a dynamic import, so each app is its own lazy chunk.
@@ -175,13 +177,13 @@ If you need a change in a shared file, write down what you need and why, and han
 
 Do not import from another app's folder. A helper that two apps need lives in `src/os/shared/`. An app may send a window or theme command to the shell with `sendShellCommand` from `src/os/shell/`.
 
-The registry holds the desk name and the mnemonic of each app (Tear Sheet `TS`, Console `CLI`, Cabinet `CAB`, Listing `LST`, Tape `TAPE`, Market Maker `MM`, Chess `CHESS`, Orbit `ORB`, Contact `MAIL`). The ids and folder names stay as listed above.
+The registry holds the plain name and the desk tag of each app: Summary `TS`, Console `CLI`, Files `CAB`, Reader `LST`, Competitions `TAPE`, Experience `SEAT`, Market maker `MM`, Chess `CHESS`, Orbit `ORB`, Contact `MAIL`. Every visible name, the Console's `names.ts` included, reads it from there. The ids and folder names stay as listed above.
 
 ## Styles
 
 There is no CSS framework. Every stylesheet uses the custom properties in `src/styles/tokens.css` and nothing else for colour, type, space, shape and motion.
 
-Fixed names. The dark desk theme is on `:root`. The paper theme is on `[data-theme="paper"]`.
+Fixed names. The dark desk theme is on `:root`. Its colours are Teletext: lemon `--accent` (#F2EC5A) for the focused frame, links, the one primary button and figures, cyan `--accent-2` (#52D9FA) for tags, pink `--focus` (#FF7EF0) for focus rings only, on cool black `--bg` (#060C1C). The paper theme is on `[data-theme="paper"]`, and its button is labelled "Light".
 
 - Colour: `--bg`, `--surface`, `--surface-2`, `--border`, `--border-strong`, `--text`, `--muted`, `--accent`, `--accent-2`, `--up`, `--down`, `--focus`, `--on-accent`
 - Type: `--font-display`, `--font-mono`, `--font-sans`, `--text-xs`, `--text-sm`, `--text-md`, `--text-lg`, `--text-xl`, `--text-2xl`
@@ -193,13 +195,13 @@ Do not hard-code colours or font names anywhere else. The one exception is the a
 How styles are loaded:
 
 - `tokens.css` and `plain.css` are linked in the HTML of every page.
-- The desk-only tokens of the retro layer are set in `os.css`, not in `tokens.css`, so the plain page stays as it was: `--font-pixel`, `--bar-h`, `--dock-h`, `--dock-tile`, `--title-h`, `--radius-win`, `--shadow-hard`, `--bevel-hi`, `--bevel-lo`, `--hatch`, `--tip-bg`, `--scan-line`, `--wp-sky`, `--dur-boot`. The pixel face (Pixelify Sans, Latin subset, weight 400) is declared there too, beside Doto. Use it at 20px or 14px, never at 16px and never bold: the notch of its capital C closes and the letter reads as an O.
+- The desk-only tokens of the retro layer are set in `os.css`, not in `tokens.css`, so the plain page stays as it was: `--font-pixel`, `--bar-h`, `--dock-h`, `--dock-tile`, `--title-h`, `--radius-win`, `--shadow-hard`, `--bevel-hi`, `--bevel-lo`, `--hatch`, `--tip-bg`, `--scan-line`, `--wp-sky`, `--dur-boot`. The pixel face (Pixelify Sans, Latin subset, weight 400) is declared there too, beside Doto. Use it at 20px or 14px, never at 16px and never bold: the notch of its capital C closes and the letter reads as an O. Use it in sentence case, for the brand, window titles and headings in windows only. No text on the desk uses Doto: figures are Atkinson Hyperlegible Mono at weight 700.
 - `os.css`, the shell styles and each app's styles are imported from OS code. They load with the chunk that imports them. `tools/lazy-os-styles.mjs` is a small build step that removes the eager links Astro would otherwise add for them, so the plain page stays light.
 - OS code must not import `tokens.css` or `plain.css`. They are already on the page.
 
 ## Accessibility baseline
 
-- Windows are non-modal: `role="dialog"` with `aria-labelledby` that points at the title. Tab is never trapped. The launcher and the shortcut list are dialogs of the same kind.
+- Windows are non-modal: `role="dialog"` with `aria-labelledby` that points at the title. Tab is never trapped. The Menu and Help are dialogs of the same kind.
 - Tab order: status bar, desktop icons, windows, dock. The icon column and the dock are one Tab stop each, with arrow keys inside.
 - Windows and bars are opaque. No text sits on the wallpaper itself.
 - Every window action has a button: move (arrow keys in a move mode), snap left, snap right, maximise and close.
@@ -211,7 +213,7 @@ How styles are loaded:
 - Text and controls meet WCAG AA contrast. `--border` reaches 3:1 on `--bg`.
 - The plain view has one `h1`, landmarks, a skip link and tables with header cells.
 
-`e2e/plain.spec.ts` runs an axe scan on the plain view. `e2e/desk.spec.ts` scans the desk at load at 1440x900 and 1024x768, in both themes, with the launcher and a dock label showing, and with the Market Maker and Chess demos running.
+`e2e/plain.spec.ts` runs an axe scan on the plain view. `e2e/desk.spec.ts` scans the desk at load in both themes, with the Menu and Help open, with Experience open, and with the Market maker and Chess demos running.
 
 ## House style
 

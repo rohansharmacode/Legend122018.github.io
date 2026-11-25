@@ -10,6 +10,7 @@ import {
   displayRect,
   emptyState,
   findWindow,
+  startRect,
   topWindow,
   wmReducer,
   type Win,
@@ -49,19 +50,68 @@ describe('open and close', () => {
     expect(topWindow(state)?.id).toBe('contact');
   });
 
-  it('cascades new windows by 24 pixels so they do not hide each other', () => {
+  it('opens a new window centred, 16 pixels down, stepped by 24 for each open window', () => {
     const state = open('contact', 'terminal');
-    expect(win(state, 'terminal').rect.x).toBe(win(state, 'contact').rect.x + 24);
-    expect(win(state, 'terminal').rect.y).toBe(win(state, 'contact').rect.y + 24);
+    const contact = getApp('contact').defaultSize;
+    const terminal = getApp('terminal').defaultSize;
+    expect(win(state, 'contact').rect).toMatchObject({
+      x: Math.round((VIEWPORT.width - contact.width) / 2),
+      y: 16,
+    });
+    expect(win(state, 'terminal').rect).toMatchObject({
+      x: Math.round((VIEWPORT.width - terminal.width) / 2) + 24,
+      y: 16 + 24,
+    });
   });
 
-  it('starts the cascade clear of the desktop icons on a wide desk, at the edge on a narrow one', () => {
-    expect(win(open('contact'), 'contact').rect).toMatchObject({ x: ICONS_CLEAR, y: MARGIN });
+  it('repeats the step after four windows', () => {
+    const state = open('contact', 'terminal', 'files', 'results', 'experience');
+    expect(win(state, 'experience').rect.y).toBe(16);
+    expect(win(state, 'results').rect.y).toBe(16 + 3 * 24);
+  });
+
+  it('never starts a window over the desktop icons on a wide desk', () => {
+    const wide = wmReducer(emptyState({ width: FLOAT_MIN_WIDTH, height: 700 }), {
+      type: 'open',
+      appId: 'orderbook',
+    });
+    expect(win(wide, 'orderbook').rect.x).toBeGreaterThanOrEqual(ICONS_CLEAR);
+    expect(ICONS_CLEAR).toBe(124);
     const narrow = wmReducer(emptyState({ width: FLOAT_MIN_WIDTH - 1, height: 700 }), {
       type: 'open',
       appId: 'contact',
     });
-    expect(win(narrow, 'contact').rect).toMatchObject({ x: MARGIN, y: MARGIN });
+    // A narrow desk centres the window with no floor.
+    expect(win(narrow, 'contact').rect.x).toBe(
+      Math.round((FLOAT_MIN_WIDTH - 1 - getApp('contact').defaultSize.width) / 2),
+    );
+  });
+
+  it('brings a closed window back where it was, to the pixel, with its snap', () => {
+    let state = open('contact', 'chess');
+    state = wmReducer(state, { type: 'move', id: 'contact', x: 333, y: 111 });
+    state = wmReducer(state, { type: 'resize', id: 'contact', width: 500, height: 333 });
+    state = wmReducer(state, { type: 'snap', id: 'chess', snap: 'left' });
+    const before = { contact: win(state, 'contact').rect, chess: win(state, 'chess').rect };
+    state = wmReducer(state, { type: 'close', id: 'contact' });
+    state = wmReducer(state, { type: 'close', id: 'chess' });
+    state = wmReducer(state, { type: 'open', appId: 'terminal' });
+    state = wmReducer(state, { type: 'open', appId: 'contact' });
+    state = wmReducer(state, { type: 'open', appId: 'chess' });
+    expect(win(state, 'contact').rect).toEqual(before.contact);
+    expect(win(state, 'chess').rect).toEqual(before.chess);
+    expect(win(state, 'chess').snap).toBe('left');
+  });
+
+  it('resets to the Summary alone at its start, and forgets every place', () => {
+    let state = open('contact', 'chess', 'terminal', 'files', 'results', 'orbit');
+    state = wmReducer(state, { type: 'close', id: 'contact' });
+    state = wmReducer(state, { type: 'reset' });
+    expect(state.windows.map((item) => item.id)).toEqual(['home']);
+    expect(win(state, 'home').rect).toEqual(startRect(VIEWPORT));
+    expect(state.remembered).toEqual({});
+    expect(startRect({ width: 1440, height: 784 })).toEqual({ x: 220, y: 16, width: 1000, height: 752 });
+    expect(startRect({ width: 1024, height: 652 })).toEqual({ x: 124, y: 16, width: 884, height: 620 });
   });
 
   it('keeps one window per app: opening again raises it and takes the new arguments', () => {
@@ -388,9 +438,9 @@ describe('viewport', () => {
 
 describe('titles', () => {
   it('lets an app change the title of its window', () => {
-    const state = run([{ type: 'setTitle', id: 'viewer', title: 'Listing: ORBIT' }], open('viewer'));
-    expect(win(state, 'viewer').title).toBe('Listing: ORBIT');
-    expect(wmReducer(state, { type: 'setTitle', id: 'viewer', title: 'Listing: ORBIT' })).toBe(state);
+    const state = run([{ type: 'setTitle', id: 'viewer', title: 'Orbit' }], open('viewer'));
+    expect(win(state, 'viewer').title).toBe('Orbit');
+    expect(wmReducer(state, { type: 'setTitle', id: 'viewer', title: 'Orbit' })).toBe(state);
   });
 });
 

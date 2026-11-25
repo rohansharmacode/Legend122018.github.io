@@ -8,6 +8,7 @@ import {
   skills,
 } from '../../content/site';
 import {
+  ABOUT_PATH,
   datePrefix,
   deskTree,
   findInstrument,
@@ -40,27 +41,27 @@ function allFiles(): DeskFile[] {
 }
 
 describe('desk tree', () => {
-  it('has four folders, then four root files', () => {
+  it('has four folders, then three root files', () => {
     expect(deskTree.map((node) => `${node.kind}:${node.name}`)).toEqual([
       'folder:book',
       'folder:tape',
       'folder:seats',
       'folder:record',
-      'file:tearsheet.txt',
       'file:current.txt',
-      'file:wire.txt',
-      'file:colophon.txt',
+      'file:contact.txt',
+      'file:about-this-site.txt',
     ]);
+    expect(ABOUT_PATH).toBe('about-this-site.txt');
   });
 
   it('counts each folder from the content model', () => {
     expect(folder('book').children).toHaveLength(projects.length);
-    expect(folder('book').note).toBe(`${projects.length} instruments`);
+    expect(folder('book').note).toBe(`Projects, ${projects.length} files`);
     expect(folder('tape').children).toHaveLength(competitions.length);
-    expect(folder('tape').note).toBe(`${competitions.length} results`);
+    expect(folder('tape').note).toBe(`Competitions, ${competitions.length} files`);
     expect(folder('seats').children).toHaveLength(experience.length);
-    expect(folder('seats').note).toBe(`${experience.length} roles`);
-    expect(folder('record').note).toBe('6 files');
+    expect(folder('seats').note).toBe(`Experience, ${experience.length} files`);
+    expect(folder('record').note).toBe('About, 6 files');
   });
 
   it('names the files as the design does', () => {
@@ -131,11 +132,12 @@ describe('desk tree', () => {
 });
 
 describe('file text', () => {
-  it('builds the tear sheet and the long bio from the content model', () => {
-    const tearsheet = fileAt('tearsheet.txt').lines;
-    expect(tearsheet).toContain(identity.name);
-    expect(tearsheet).toContain(identity.headline);
-    expect(tearsheet).toContain(identity.shortBio);
+  it('builds the long bio from the content model, and lists the desk fonts', () => {
+    const about = fileAt('about-this-site.txt').lines;
+    expect(about).toContain('  Pixelify Sans, for window titles');
+    expect(about).toContain('  Atkinson Hyperlegible Mono, for the interface and figures');
+    expect(about).toContain('  Instrument Sans, for prose');
+    expect(about.join('\n')).not.toContain('Doto');
     const longBio = fileAt('record/long-bio.txt').lines;
     for (const paragraph of identity.longBio) {
       expect(longBio).toContain(paragraph);
@@ -170,8 +172,8 @@ describe('file text', () => {
     expect(fileAt('record/awards.txt').lines).toHaveLength(awards.length);
   });
 
-  it('shows a link in wire.txt for email, GitHub and LinkedIn only', () => {
-    const wire = fileAt('wire.txt').lines;
+  it('shows a link in contact.txt for email, GitHub and LinkedIn only', () => {
+    const wire = fileAt('contact.txt').lines;
     expect(wire).toHaveLength(3);
     expect(wire[0]).toContain(identity.email);
     expect(wire.join('\n')).not.toMatch(/x\.com|twitter/i);
@@ -189,14 +191,16 @@ describe('paths and lookups', () => {
   it('tidies a path', () => {
     expect(normalisePath(' desk:/Book/MMSIM.inst ')).toBe('book/mmsim.inst');
     expect(normalisePath('/book/')).toBe('book');
-    expect(normalisePath('./wire.txt')).toBe('wire.txt');
+    expect(normalisePath('./contact.txt')).toBe('contact.txt');
     expect(normalisePath('tape\\2026-10-accel.txt')).toBe('tape/2026-10-accel.txt');
   });
 
   it('finds files and folders, and nothing else', () => {
     expect(findNode('book')?.kind).toBe('folder');
     expect(findNode('desk:/book/mmsim.inst')?.kind).toBe('file');
-    expect(findNode('colophon.txt')?.name).toBe('colophon.txt');
+    expect(findNode('about-this-site.txt')?.name).toBe('about-this-site.txt');
+    expect(findNode('tearsheet.txt')).toBeUndefined();
+    expect(findNode('wire.txt')).toBeUndefined();
     expect(findNode('book/nothing.inst')).toBeUndefined();
     expect(findNode('../secrets')).toBeUndefined();
     expect(findNode('')).toBeUndefined();

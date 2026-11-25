@@ -6,8 +6,8 @@ import { getApp } from '../../registry';
 import { COMMAND_EVENT, type CommandEventDetail } from '../../shell/commands';
 import { createMockOs, renderApp } from '../../testing';
 import TerminalApp from './index';
-import { BOOT_COMMAND, HELP, PROMPT, READY } from './interpret';
-import { ticketRows } from './text';
+import { CLEARED, COPIED, COPY_FAILED, HELP, INTRO, PROMPT } from './interpret';
+import { currentLines, ticketRows } from './text';
 import { runSprt } from './sprt';
 import { seededRandom } from './sprt.testutil';
 
@@ -19,14 +19,15 @@ function input(): HTMLInputElement {
   return screen.getByRole('textbox', { name: 'Console command' });
 }
 
-/** The echo of the command the Console runs when it opens. */
-const BOOT_ECHO = `${PROMPT} ${BOOT_COMMAND}`;
+/** Lines the Console prints when it opens. The first command's echo comes after them. */
+const START = INTRO.length;
 
-/** The lines of the log as text, without the echo of the boot command. */
+/** The lines of the log as text. */
 function logLines(): string[] {
-  const lines = Array.from(log().querySelectorAll('p')).map((line) => line.textContent ?? '');
-  return lines[0] === BOOT_ECHO ? lines.slice(1) : lines;
+  return Array.from(log().querySelectorAll('p')).map((line) => line.textContent ?? '');
 }
+
+const NOW = currentLines(site).map((line) => line.text);
 
 async function type(user: ReturnType<typeof userEvent.setup>, command: string) {
   await user.click(input());
@@ -38,10 +39,11 @@ afterEach(() => {
 });
 
 describe('Console', () => {
-  it('renders its title, a log with the ready line, a labelled input and a Run button', () => {
+  it('opens on two lines that say what it is for, with no card', () => {
     renderApp(TerminalApp);
     expect(screen.getByRole('heading', { name: getApp('terminal').title })).toBeInTheDocument();
-    expect(logLines()).toEqual([READY]);
+    expect(logLines()).toEqual([...INTRO]);
+    expect(log().querySelector('.terminal-ticket')).toBeNull();
     expect(input()).toHaveAttribute('type', 'text');
     expect(input()).toHaveAccessibleDescription(/Tab leaves the console/);
     expect(screen.getByRole('button', { name: 'Run' })).toHaveAttribute('type', 'submit');
@@ -50,13 +52,8 @@ describe('Console', () => {
   it('runs a typed command on Enter, echoes it and empties the input', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
-    await type(user, 'intro');
-    expect(logLines()).toEqual([
-      READY,
-      'desk:/ > intro',
-      site.identity.name,
-      site.identity.headline,
-    ]);
+    await type(user, 'now');
+    expect(logLines()).toEqual([...INTRO, 'desk:/ > now', ...NOW]);
     expect(input()).toHaveValue('');
     expect(input()).toHaveFocus();
   });
@@ -66,30 +63,37 @@ describe('Console', () => {
     renderApp(TerminalApp);
     await user.type(input(), 'quote MMSIM');
     await user.click(screen.getByRole('button', { name: 'Run' }));
-    expect(logLines()[1]).toBe('desk:/ > quote MMSIM');
-    expect(logLines()[2]).toMatch(/^MMSIM {2}Market-making simulator\. /);
+    expect(logLines()[START]).toBe('desk:/ > quote MMSIM');
+    expect(logLines()[START + 1]).toMatch(/^MMSIM {2}Market-making simulator\. /);
   });
 
   it('ignores an empty line', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
     await type(user, '   ');
-    expect(logLines()).toHaveLength(1);
+    expect(logLines()).toHaveLength(START);
   });
 
-  it('prints the whole line at once, with no typewriter effect', async () => {
+  it('prints help at once, each row in two cells', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
     await type(user, 'help');
-    expect(logLines()).toContain('Tab leaves the console. Up and Down recall commands.');
-    expect(logLines()).toHaveLength(2 + HELP.length);
+    expect(logLines()).toContain('Up and Down recall commands. Tab completes a word.');
+    expect(logLines()).toHaveLength(START + 1 + HELP.length);
+    const row = log().querySelector('.terminal-line--cells');
+    expect(row?.querySelectorAll('.terminal-cell')).toHaveLength(2);
+    expect(row?.textContent).toBe('projectslist every project (also: book)');
   });
 
-  it('shows unknown input with a pointer to help', async () => {
+  it('shows an unknown word with a pointer to help, and a suggestion when close', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
     await type(user, 'xyz');
-    expect(logLines()[2]).toBe('"xyz" is not a listed symbol or command. Type help.');
+    expect(logLines()[START + 1]).toBe('No command "xyz". Type help for the list.');
+    await type(user, 'chss');
+    expect(logLines()[START + 3]).toBe(
+      'No command "chss". Did you mean "chess"? Type help for the list.',
+    );
   });
 
   it('runs a command from a chip', async () => {
@@ -98,52 +102,59 @@ describe('Console', () => {
     const chips = screen.getByRole('group', { name: 'Common commands' });
     expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
       'help',
-      'ticket',
-      'intro',
-      'current',
-      'book',
-      'tape',
-      'files',
-      'links',
-      'flat',
+      'projects',
+      'competitions',
+      'experience',
+      'contact',
+      'profile',
+      'clear',
     ]);
-    await user.click(within(chips).getByRole('button', { name: 'tape' }));
-    expect(logLines()[1]).toBe('desk:/ > tape');
-    expect(logLines()).toHaveLength(2 + 8);
+    await user.click(within(chips).getByRole('button', { name: 'competitions' }));
+    expect(logLines()[START]).toBe('desk:/ > competitions');
+    expect(logLines()).toHaveLength(START + 1 + 1 + site.competitions.length);
   });
 
-  it('shows the links as real links', async () => {
+  it('shows the address as plain text and the profiles as real links', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
-    // The ticket has the same links. Clear it, so only the lines of this command are left.
-    await type(user, 'flat');
-    await type(user, 'links');
-    expect(within(log()).getByRole('link', { name: site.identity.email })).toHaveAttribute(
-      'href',
-      `mailto:${site.identity.email}`,
-    );
+    await type(user, 'contact');
+    expect(within(log()).queryByRole('link', { name: site.identity.email })).toBeNull();
+    expect(log()).toHaveTextContent(site.identity.email);
     const github = within(log()).getByRole('link', { name: /github\.com\/rohansharmacode/ });
     expect(github).toHaveAttribute('href', 'https://github.com/rohansharmacode');
     expect(github).toHaveAttribute('target', '_blank');
     expect(github).toHaveAttribute('rel', expect.stringContaining('noopener'));
   });
+
+  it('copies the address with copy and says so', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderApp(TerminalApp);
+    await type(user, 'copy');
+    expect(writeText).toHaveBeenCalledWith(site.identity.email);
+    expect(await screen.findByText(COPIED)).toBeInTheDocument();
+  });
+
+  it('says how to copy by hand when the clipboard fails', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(() => Promise.reject(new Error('blocked')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderApp(TerminalApp);
+    await type(user, 'copy');
+    expect(await screen.findByText(COPY_FAILED)).toBeInTheDocument();
+  });
 });
 
-describe('Console ticket', () => {
+describe('Console profile', () => {
   function cards(): HTMLElement[] {
     return Array.from(log().querySelectorAll<HTMLElement>('.terminal-ticket'));
   }
 
-  it('opens on the desk ticket: the echo, the card with the emblem, then the closing line', () => {
+  it('prints the card with the emblem for profile', async () => {
+    const user = userEvent.setup();
     renderApp(TerminalApp);
-    const children = Array.from(log().children);
-    expect(children.map((item) => item.className)).toEqual([
-      'terminal-line terminal-line--echo',
-      'terminal-ticket',
-      'terminal-line terminal-line--out',
-    ]);
-    expect(children[0]).toHaveTextContent('desk:/ > ticket');
-    expect(children[2]).toHaveTextContent(READY);
+    await type(user, 'profile');
     const card = cards()[0] as HTMLElement;
     // The emblem is decoration. It is drawn from pixel rects at four times its 24 pixel grid.
     const emblem = card.querySelector('svg');
@@ -153,8 +164,10 @@ describe('Console ticket', () => {
     expect(within(card).getByText('RS DESK')).toBeInTheDocument();
   });
 
-  it('shows every key with its values from the content model', () => {
+  it('shows every key with its values from the content model', async () => {
+    const user = userEvent.setup();
     renderApp(TerminalApp);
+    await type(user, 'ticket');
     const card = cards()[0] as HTMLElement;
     const rows = ticketRows(site);
     expect(within(card).getAllByRole('term').map((term) => term.textContent)).toEqual(
@@ -169,29 +182,27 @@ describe('Console ticket', () => {
     }
   });
 
-  it('makes the email address and the two profiles real links', () => {
+  it('makes the two profiles real links and leaves the email as text', async () => {
+    const user = userEvent.setup();
     renderApp(TerminalApp);
-    const links = within(cards()[0] as HTMLElement).getAllByRole('link');
+    await type(user, 'profile');
+    const card = cards()[0] as HTMLElement;
+    const links = within(card).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      `mailto:${site.identity.email}`,
       site.links.find((link) => link.id === 'github')?.href,
       site.links.find((link) => link.id === 'linkedin')?.href,
     ]);
-    expect(links[0]).not.toHaveAttribute('target');
-    expect(links[1]).toHaveAttribute('target', '_blank');
-    expect(links[1]?.getAttribute('rel')).toContain('noopener');
+    expect(card).toHaveTextContent(site.identity.email);
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]?.getAttribute('rel')).toContain('noopener');
   });
 
-  it('prints the card again when ticket is typed, and keeps the boot run out of the history', async () => {
+  it('has nothing to recall at the start', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
-    // Nothing to recall yet: the Console ran the boot command, not the visitor.
     await user.click(input());
     await user.keyboard('{ArrowUp}');
     expect(input()).toHaveValue('');
-    await type(user, 'ticket');
-    expect(cards()).toHaveLength(2);
-    expect(logLines().filter((line) => line === READY)).toHaveLength(2);
   });
 
   it('does not take keyboard focus when it opens behind the focused window', () => {
@@ -233,26 +244,26 @@ describe('Console ticket', () => {
 });
 
 describe('Console actions', () => {
-  it('opens an app by mnemonic through the shell', async () => {
+  it('opens a window with open WORD', async () => {
     const user = userEvent.setup();
     const { os } = renderApp(TerminalApp);
-    await type(user, 'mm go');
+    await type(user, 'open market maker');
     expect(os.openApp).toHaveBeenCalledExactlyOnceWith('orderbook');
-    expect(logLines()[2]).toBe('Opened Market Maker.');
+    expect(logLines()[START + 1]).toBe('Opened Market maker.');
   });
 
-  it('opens a Listing with its symbol', async () => {
+  it('opens the Reader on a project code', async () => {
     const user = userEvent.setup();
     const { os } = renderApp(TerminalApp);
-    await type(user, 'LST MMSIM');
+    await type(user, 'MMSIM');
     expect(os.openApp).toHaveBeenCalledExactlyOnceWith('viewer', { sym: 'MMSIM' });
-    expect(logLines()[2]).toBe('Opened Listing: MMSIM.');
+    expect(logLines()[START + 1]).toBe('Opened Market-making simulator.');
   });
 
-  it('does not open anything for a bad symbol', async () => {
+  it('does not open anything for a bad code', async () => {
     const user = userEvent.setup();
     const { os } = renderApp(TerminalApp);
-    await type(user, 'LST XYZ');
+    await type(user, 'open XYZ');
     expect(os.openApp).not.toHaveBeenCalled();
   });
 
@@ -260,30 +271,29 @@ describe('Console actions', () => {
     const user = userEvent.setup();
     const { os } = renderApp(TerminalApp);
     await type(user, 'plain');
-    expect(logLines()[2]).toBe('Opening the plain view.');
+    expect(logLines()[START + 1]).toBe('Opening the plain view.');
     expect(os.setView).toHaveBeenCalledExactlyOnceWith('plain');
   });
 
-  it('clears the log for flat and for clear, and tells screen readers', async () => {
+  it('clears the log for clear and for flat, then says so', async () => {
     const user = userEvent.setup();
-    const { os } = renderApp(TerminalApp);
-    await type(user, 'intro');
-    await type(user, 'flat');
-    expect(logLines()).toEqual([]);
-    expect(os.announce).toHaveBeenCalledWith('Console cleared.');
-    await type(user, 'intro');
+    renderApp(TerminalApp);
+    await type(user, 'now');
     await type(user, 'clear');
-    expect(logLines()).toEqual([]);
+    expect(logLines()).toEqual([CLEARED]);
+    await type(user, 'now');
+    await type(user, 'flat');
+    expect(logLines()).toEqual([CLEARED]);
   });
 
-  it('sends window and theme commands to the shell and prints its reply', async () => {
+  it('sends window, theme and desk words to the shell and prints its reply', async () => {
     const user = userEvent.setup();
     const seen: [string, string | undefined][] = [];
     const replies: Record<string, string> = {
-      next: 'Focus: Tape.',
-      close: 'Closed Tape.',
-      'snap left': 'Snapped Tape left.',
-      paper: 'Theme: paper.',
+      next: 'Focus: Competitions.',
+      close: 'Closed Competitions.',
+      'snap left': 'Snapped Competitions left.',
+      light: 'Theme: light.',
     };
     const listener = (event: Event) => {
       const { detail } = event as CustomEvent<CommandEventDetail>;
@@ -298,20 +308,20 @@ describe('Console actions', () => {
       await type(user, 'paper');
       await type(user, 'close');
       expect(logLines()).toEqual([
-        READY,
+        ...INTRO,
         'desk:/ > next',
-        'Focus: Tape.',
+        'Focus: Competitions.',
         'desk:/ > SNAP Left',
-        'Snapped Tape left.',
+        'Snapped Competitions left.',
         'desk:/ > paper',
-        'Theme: paper.',
+        'Theme: light.',
         'desk:/ > close',
-        'Closed Tape.',
+        'Closed Competitions.',
       ]);
       expect(seen).toEqual([
         ['next', 'w3'],
         ['snap left', 'w3'],
-        ['paper', 'w3'],
+        ['light', 'w3'],
         ['close', 'w3'],
       ]);
       // The shell does the work. The Console does not close or open anything itself.
@@ -329,7 +339,7 @@ describe('Console actions', () => {
     try {
       renderApp(TerminalApp);
       await type(user, 'snap up');
-      expect(logLines()[2]).toBe('snap takes left, right, full or restore.');
+      expect(logLines()[START + 1]).toBe('snap takes left, right, full or restore.');
       expect(listener).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener(COMMAND_EVENT, listener);
@@ -340,7 +350,7 @@ describe('Console actions', () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
     await type(user, 'next');
-    expect(logLines()[2]).toBe(
+    expect(logLines()[START + 1]).toBe(
       'The desk did not answer "next". Use the window buttons or the status bar.',
     );
   });
@@ -350,15 +360,15 @@ describe('Console keyboard', () => {
   it('recalls commands with Up and Down', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
-    await type(user, 'intro');
+    await type(user, 'now');
     await type(user, 'tape');
     await user.keyboard('boo');
     await user.keyboard('{ArrowUp}');
     expect(input()).toHaveValue('tape');
     await user.keyboard('{ArrowUp}');
-    expect(input()).toHaveValue('intro');
+    expect(input()).toHaveValue('now');
     await user.keyboard('{ArrowUp}');
-    expect(input()).toHaveValue('intro');
+    expect(input()).toHaveValue('now');
     await user.keyboard('{ArrowDown}');
     expect(input()).toHaveValue('tape');
     await user.keyboard('{ArrowDown}');
@@ -370,9 +380,9 @@ describe('Console keyboard', () => {
   it('runs a recalled command', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
-    await type(user, 'intro');
+    await type(user, 'now');
     await user.keyboard('{ArrowUp}{Enter}');
-    expect(logLines().filter((line) => line === 'desk:/ > intro')).toHaveLength(2);
+    expect(logLines().filter((line) => line === 'desk:/ > now')).toHaveLength(2);
   });
 
   it('completes with Tab when there is text to complete, and keeps focus', async () => {
@@ -411,7 +421,7 @@ describe('Console keyboard', () => {
     await user.keyboard('qu');
     await user.tab({ shift: true });
     expect(input()).toHaveValue('qu');
-    // Back into the log: on its last link while the ticket is there.
+    // Back into the log, which is one Tab stop of its own.
     expect(log().contains(document.activeElement)).toBe(true);
   });
 
@@ -421,7 +431,7 @@ describe('Console keyboard', () => {
     const cases: [string, string][] = [
       ['he', 'help'],
       ['read bo', 'read book/'],
-      ['ch', 'CHESS'],
+      ['ch', 'chess'],
       ['qu', 'quote '],
     ];
     for (const [start, completed] of cases) {
@@ -470,12 +480,12 @@ describe('Console egg', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(seedWithRows()));
     renderApp(TerminalApp, { os: createMockOs({ reducedMotion: true }) });
     submit('sprt');
-    const lines = logLines();
-    expect(lines).toHaveLength(5);
-    expect(lines[1]).toBe('desk:/ > sprt');
-    expect(lines[2]).toBe('Sequential test on a simulated coin. Demo only, not match data.');
-    expect(lines[3]).toMatch(/^Accept H[01] after \d+ flips \(simulated\)\.$/);
-    expect(lines[4]).toBe('The chess engine gates each change on a test like this.');
+    const lines = logLines().slice(START);
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe('desk:/ > sprt');
+    expect(lines[1]).toBe('Sequential test on a simulated coin. Demo only, not match data.');
+    expect(lines[2]).toMatch(/^Accept H[01] after \d+ flips \(simulated\)\.$/);
+    expect(lines[3]).toBe('The chess engine gates each change on a test like this.');
   });
 
   it('prints the rows one by one when motion is allowed', () => {
@@ -485,13 +495,13 @@ describe('Console egg', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
     renderApp(TerminalApp);
     submit('sprt');
-    expect(logLines()).toHaveLength(3);
+    expect(logLines()).toHaveLength(START + 2);
 
     act(() => {
       vi.advanceTimersByTime(150);
     });
-    expect(logLines()).toHaveLength(4);
-    expect(logLines()[3]).toMatch(/^flips \d+\s+LLR [+-]\d+\.\d\d {3}bounds -2\.94, \+2\.94$/);
+    expect(logLines()).toHaveLength(START + 3);
+    expect(logLines()[START + 2]).toMatch(/^flips \d+\s+LLR [+-]\d+\.\d\d {3}bounds -2\.94, \+2\.94$/);
 
     act(() => {
       vi.advanceTimersByTime(150 * 20);
@@ -515,11 +525,11 @@ describe('Console egg', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(seedWithRows()));
     renderApp(TerminalApp);
     submit('sprt');
-    submit('intro');
+    submit('now');
     const lines = logLines();
     const verdict = lines.findIndex((line) => line.startsWith('Accept H'));
-    expect(verdict).toBeGreaterThan(2);
-    expect(lines.indexOf('desk:/ > intro')).toBe(verdict + 2);
+    expect(verdict).toBeGreaterThan(START + 1);
+    expect(lines.indexOf('desk:/ > now')).toBe(verdict + 2);
     // Rows printed in a rush are still quiet. Nothing else is.
     const quiet = Array.from(log().querySelectorAll('p[aria-live="off"]'));
     expect(quiet.map((line) => line.textContent)).toEqual(
@@ -549,7 +559,7 @@ describe('Console egg', () => {
     act(() => {
       vi.advanceTimersByTime(150);
     });
-    expect(logLines()).toHaveLength(4);
+    expect(logLines()).toHaveLength(START + 3);
     expect(element.scrollTop).toBe(300);
 
     // Back near the end: the log follows new rows again.
@@ -563,7 +573,7 @@ describe('Console egg', () => {
     // Scrolled up again, a command from the visitor returns to the newest line.
     element.scrollTop = 300;
     fireEvent.scroll(element);
-    submit('intro');
+    submit('now');
     expect(element.scrollTop).toBe(1000);
   });
 

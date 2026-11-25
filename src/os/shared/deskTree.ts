@@ -1,5 +1,5 @@
 /*
- * The virtual file tree behind Cabinet and Listing.
+ * The virtual file tree behind Files and the Reader.
  * Folder and file names are ours. Every line of file text is built from src/content/site.ts.
  *
  *   desk:/
@@ -7,7 +7,7 @@
  *     tape/     one .txt file per competition
  *     seats/    one .txt file per role
  *     record/   long bio, education, awards, skills, interests, communities
- *     tearsheet.txt  current.txt  wire.txt  colophon.txt
+ *     current.txt  contact.txt  about-this-site.txt
  */
 import {
   awards,
@@ -15,7 +15,6 @@ import {
   competitions,
   education,
   experience,
-  headlineResults,
   identity,
   interests,
   projects,
@@ -24,6 +23,7 @@ import {
   type ExperienceEntry,
   type Project,
 } from '../../content/site';
+import { getApp } from '../registry';
 import { beforeComma, currentLines, linkById, profileLinks } from './copy';
 
 export const ROOT_LABEL = 'desk:/';
@@ -47,7 +47,7 @@ export interface DeskFolder {
   /** Folder name without a slash, for example "book". Also its path. */
   name: string;
   path: string;
-  /** Count line, for example "15 instruments". */
+  /** What the folder holds, with a count: "Projects, 15 files". */
   note: string;
   children: DeskFile[];
 }
@@ -111,9 +111,13 @@ export function datePrefix(date: string): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
-function countNote(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+/** "Projects, 15 files". */
+function folderNote(holds: string, count: number): string {
+  return `${holds}, ${count} ${count === 1 ? 'file' : 'files'}`;
 }
+
+/** The root file that says how the site is built. Desktop icon "About this site" opens it. */
+export const ABOUT_PATH = 'about-this-site.txt';
 
 function file(folder: string, name: string, note: string, lines: string[]): DeskFile {
   return { kind: 'file', name, path: folder ? `${folder}/${name}` : name, note, lines };
@@ -148,7 +152,7 @@ function roleLines(role: ExperienceEntry): string[] {
   return lines;
 }
 
-function wireLines(): string[] {
+function contactLines(): string[] {
   const rows: Array<[string, string]> = [];
   const email = linkById('email');
   if (email) {
@@ -161,18 +165,18 @@ function wireLines(): string[] {
 }
 
 /* Facts about this site, not about its owner. */
-const COLOPHON = [
+const ABOUT = [
   'RS Desk is a static site, built with Astro, React and TypeScript.',
   'GitHub Pages serves it. No tracking, no cookies, no requests to other hosts.',
   'The plain view holds the same content as real HTML and works with scripts off.',
   '',
   'Fonts, self-hosted, all under the SIL Open Font Licence 1.1:',
-  '  Doto, for figures',
-  '  Atkinson Hyperlegible Mono, for the interface',
+  '  Pixelify Sans, for window titles',
+  '  Atkinson Hyperlegible Mono, for the interface and figures',
   '  Instrument Sans, for prose',
   '',
   'Libraries: Astro and React (MIT), chess.js (BSD 2-Clause).',
-  'Market Maker is a toy model, Chess is a browser demo and Orbit is a labelled sketch.',
+  `${getApp('orderbook').title} is a toy model, ${getApp('chess').title} is a browser demo and ${getApp('orbit').title} is a labelled sketch.`,
   'Each one says so.',
   '',
   'Two things on this desk are not in help.',
@@ -234,21 +238,13 @@ function buildTree(): DeskNode[] {
   });
 
   return [
-    folder('book', countNote(book.length, 'instrument', 'instruments'), book),
-    folder('tape', countNote(tape.length, 'result', 'results'), tape),
-    folder('seats', countNote(seats.length, 'role', 'roles'), seats),
-    folder('record', countNote(record.length, 'file', 'files'), record),
-    file('', 'tearsheet.txt', 'Name, headline, short bio, four lead results', [
-      identity.name,
-      identity.headline,
-      '',
-      identity.shortBio,
-      '',
-      ...headlineResults.map((result) => result.sentence),
-    ]),
+    folder('book', folderNote('Projects', book.length), book),
+    folder('tape', folderNote('Competitions', tape.length), tape),
+    folder('seats', folderNote('Experience', seats.length), seats),
+    folder('record', folderNote('About', record.length), record),
     file('', 'current.txt', 'Work in progress', currentLines()),
-    file('', 'wire.txt', 'Email and links', wireLines()),
-    file('', 'colophon.txt', 'How the site is built, fonts and licences', COLOPHON),
+    file('', 'contact.txt', 'Email and links', contactLines()),
+    file('', ABOUT_PATH, 'How the site is built, fonts and licences', ABOUT),
   ];
 }
 

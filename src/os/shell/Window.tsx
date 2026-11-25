@@ -7,6 +7,7 @@ import {
   Component,
   Suspense,
   lazy,
+  useEffect,
   useRef,
   useState,
   type Dispatch,
@@ -90,6 +91,36 @@ interface Drag {
   moved: boolean;
 }
 
+interface TipButtonProps {
+  label: string;
+  pressed?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+/**
+ * A title bar button with a tooltip. The tip shows at once on hover and on keyboard focus,
+ * the pointer can move onto it, and Esc hides it (WCAG 1.4.13). Its text is the label.
+ */
+function TipButton({ label, pressed, onClick, children }: TipButtonProps) {
+  return (
+    <span className="os-tip">
+      <button
+        type="button"
+        className="btn btn--icon"
+        aria-label={label}
+        {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+      <span className="os-tip__text" aria-hidden="true">
+        {label}
+      </span>
+    </span>
+  );
+}
+
 /** A pointer must travel this far before a press counts as a drag. */
 const DRAG_START = 3;
 
@@ -102,6 +133,18 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
   const [fadeIn] = useState(animate);
   const drag = useRef<Drag | null>(null);
   const resizeDragged = useRef(false);
+  // Esc hides the tooltips of the title bar buttons until the pointer or focus moves on.
+  // It works wherever focus is, so a tip shown by hover alone can be dismissed too.
+  const [tipsHidden, setTipsHidden] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setTipsHidden(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const startDrag = (event: ReactPointerEvent<HTMLElement>, a: number, b: number) => {
     drag.current = { pointerX: event.clientX, pointerY: event.clientY, a, b, moved: false };
@@ -189,57 +232,47 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         <span className="os-chip">{app.mnemonic}</span>
         {/* The empty stretch of the bar. It carries the checker on the focused window. */}
         <span className="os-window__fill" />
-        <span className="os-window__actions">
+        <span
+          className="os-window__actions"
+          data-tips={tipsHidden ? 'off' : 'on'}
+          onPointerLeave={() => setTipsHidden(false)}
+          onFocus={() => setTipsHidden(false)}
+        >
+          {/* Keyboard only: shown while it has keyboard focus. Alt+M does the same. */}
           <button
             type="button"
-            className="btn btn--icon"
+            className="btn btn--icon os-window__move"
             data-mode="move"
             aria-label="Move window"
-            title="Move window"
             aria-pressed={mode === 'move'}
             onClick={() => onMode('move', win.id)}
           >
             <MoveIcon />
           </button>
-          <button
-            type="button"
-            className="btn btn--icon"
-            aria-label="Snap left"
-            title="Snap left"
+          <TipButton
+            label="Snap left"
             // Pressed again, a snap button puts the window back. So restore has a button too.
-            aria-pressed={win.snap === 'left'}
+            pressed={win.snap === 'left'}
             onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('left') })}
           >
             <SnapIcon side="left" />
-          </button>
-          <button
-            type="button"
-            className="btn btn--icon"
-            aria-label="Snap right"
-            title="Snap right"
-            aria-pressed={win.snap === 'right'}
+          </TipButton>
+          <TipButton
+            label="Snap right"
+            pressed={win.snap === 'right'}
             onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('right') })}
           >
             <SnapIcon side="right" />
-          </button>
-          <button
-            type="button"
-            className="btn btn--icon"
-            aria-label={win.snap === 'max' ? 'Restore' : 'Maximise'}
-            title={win.snap === 'max' ? 'Restore' : 'Maximise'}
+          </TipButton>
+          <TipButton
+            label={win.snap === 'max' ? 'Restore' : 'Maximise'}
             onClick={() => dispatch({ type: 'toggleMax', id: win.id })}
           >
             <MaximiseIcon restored={win.snap !== 'max'} />
-          </button>
-          <button
-            type="button"
-            className="btn btn--icon"
-            aria-label="Close"
-            title="Close"
-            onClick={() => onClose(win.id)}
-          >
+          </TipButton>
+          <TipButton label="Close" onClick={() => onClose(win.id)}>
             <CloseIcon />
-          </button>
+          </TipButton>
         </span>
       </div>
 

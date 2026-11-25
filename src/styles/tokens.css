@@ -2,7 +2,7 @@
  * RS Desk design tokens. The property names are fixed. Every stylesheet uses exactly these names.
  *
  * Two themes share one set of names:
- *   desk  : dark indigo ink. The default on :root. Used by the desktop view.
+ *   desk  : Teletext. Lemon and cyan on cool black. The default on :root. Used by the desktop view.
  *   paper : cool white. Used by the plain view in a light scheme, and by print.
  *
  * Which theme applies:
@@ -23,7 +23,7 @@
  * with no italics. A browser fetches a font file only when text on the page uses it:
  *   Instrument Sans             weights 400 and 600. All plain view text, prose in windows.
  *   Atkinson Hyperlegible Mono  weights 400 and 700. Figures, tables, window chrome.
- *   Doto                        weight 700. Declared in os.css, so the plain view never loads it.
+ *   Doto                        weight 700. Declared in os.css. No text on the desk uses it now.
  */
 
 @font-face {
@@ -49,20 +49,20 @@
 :root,
 [data-theme="desk"] {
   color-scheme: dark;
-  --bg: #0F1730;
-  --surface: #172142;
-  --surface-2: #212D55;
-  --border: #6B7BA6;
-  --border-strong: #93A1C7;
-  --text: #DDE6F7;
-  --muted: #A3B0CE;
-  --accent: #5FE1F0;
-  --accent-2: #B7A8FF;
-  --up: #6BE58C;
-  --down: #F772D0;
-  --focus: #FFE066;
-  --on-accent: #071226;
-  --shadow: 0 10px 28px rgb(3 7 20 / 0.55);
+  --bg: #060C1C;
+  --surface: #141A26;
+  --surface-2: #1E2636;
+  --border: #717D97;
+  --border-strong: #A9B3CA;
+  --text: #E9EDF5;
+  --muted: #AEB7CB;
+  --accent: #F2EC5A;
+  --accent-2: #52D9FA;
+  --up: #55E38E;
+  --down: #FF6E8C;
+  --focus: #FF7EF0;
+  --on-accent: #060C1C;
+  --shadow: 0 10px 28px rgb(0 0 0 / 0.6);
 }
 
 :root {

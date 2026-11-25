@@ -1,8 +1,10 @@
-/* Tear Sheet. Tokens only. Prose is sans, labels and figures are mono or display. */
+/*
+ * Summary. Tokens only. Prose is sans, labels and figures are mono, headings are pixel.
+ * Two columns from 760px of window width, one below. The window is the container.
+ */
 
 .home-app {
-  display: grid;
-  gap: var(--space-4);
+  container-type: inline-size;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -17,12 +19,48 @@
   margin: 0;
 }
 
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+/*
+ * The left column has eight items. Projects spans them and one more row, and that last
+ * row is the flexible one, so a tall Projects table never spreads the left column apart.
+ */
+@container (min-width: 760px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-rows: repeat(8, auto) 1fr;
+    column-gap: 32px;
+    row-gap: 12px;
+  }
+
+  .home-grid > * {
+    grid-column: 1;
+  }
+
+  .home-grid > .home-book {
+    grid-column: 2;
+    grid-row: 1 / span 9;
+    align-self: start;
+  }
+}
+
+/* The name keeps its capitals. */
 .home-name {
-  font-size: var(--text-2xl);
+  font-size: 32px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1.1;
   text-transform: uppercase;
+}
+
+@container (min-width: 900px) {
+  .home-name {
+    font-size: var(--text-2xl);
+  }
 }
 
 .home-headline {
@@ -31,9 +69,15 @@
   font-size: var(--text-md);
 }
 
+.home-hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The four results as a fixed 2 by 2 grid. */
 .home-results {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   padding: 0;
   list-style: none;
@@ -43,34 +87,65 @@
   display: grid;
   align-content: start;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-/* Display face: capitals, numerals and a few signs only, 20px or larger. */
 .home-result__figure {
   color: var(--accent);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--text-xl);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
   white-space: nowrap;
 }
 
 .home-result__text {
   color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.home-contact {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.home-contact__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.home-address {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.home-copy-failed {
+  color: var(--down);
   font-family: var(--font-mono);
 }
 
+/* Prose: 16px, open spacing, short lines. */
 .home-bio {
   max-width: 68ch;
+  font-size: var(--text-md);
+  letter-spacing: 0.01em;
+  line-height: 1.55;
 }
 
 .home-facts {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .home-facts > div {
@@ -83,8 +158,7 @@
 .home-label {
   color: var(--muted);
   font-family: var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .home-buttons {
@@ -101,26 +175,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
 }
 
-/* The Book: the watchlist. A click on a row, or Enter on its symbol, opens the Listing. */
+/* Projects. A click on a row, or Enter on a project name, opens the Reader. */
 .home-book {
   display: grid;
   gap: var(--space-2);
 }
 
 .home-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font-family: var(--font-pixel);
   font-size: var(--text-lg);
   font-weight: 400;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   line-height: 1.2;
-  text-transform: uppercase;
+}
+
+.home-heading:focus {
+  outline: none;
+}
+
+.home-heading:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.home-watch caption {
+  color: var(--muted);
 }
 
 .home-watch tbody tr {
   cursor: pointer;
+}
+
+.home-watch tbody tr:hover {
+  background: var(--surface-2);
 }
 
 .home-watch th,
@@ -138,8 +230,11 @@
   white-space: nowrap;
 }
 
-.home-watch__sym {
-  min-width: 24px;
+.home-watch__code {
+  font-family: var(--font-mono);
+}
+
+.home-watch__name {
   min-height: 24px;
   padding: 0;
   background: none;
@@ -147,9 +242,11 @@
   border: 0;
   font: inherit;
   font-weight: 700;
+  text-align: left;
   cursor: pointer;
 }
 
-.home-watch__sym:hover {
+.home-watch__name:hover,
+.home-watch__name:focus-visible {
   text-decoration: underline;
 }

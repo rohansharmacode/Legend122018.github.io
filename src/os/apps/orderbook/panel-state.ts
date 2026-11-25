@@ -1,5 +1,5 @@
 /*
- * State of the Market Maker panel: the toy engine plus the controls, the fill log,
+ * State of the Market maker panel: the toy engine plus the controls, the fill log,
  * the kill switch banner and the text for screen readers. A pure reducer, no DOM.
  */
 import {

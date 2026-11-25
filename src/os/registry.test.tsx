@@ -46,7 +46,7 @@ describe('testing helpers', () => {
     const result = renderApp(home.default, { os, windowId: 'w1' });
     expect(result.os.reducedMotion).toBe(true);
     expect(result.windowId).toBe('w1');
-    screen.getByRole('button', { name: 'Open Chess' }).click();
+    screen.getByRole('button', { name: 'Chess demo' }).click();
     expect(os.openApp).toHaveBeenCalledWith('chess');
   });
 });

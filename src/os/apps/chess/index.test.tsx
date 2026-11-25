@@ -44,10 +44,10 @@ describe('Chess poster', () => {
     expect(screen.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', project?.link);
   });
 
-  it('opens the Listing of the real engine', async () => {
+  it('opens the project details of the real engine', async () => {
     const user = userEvent.setup();
     const { os } = renderApp(ChessApp);
-    await user.click(screen.getByRole('button', { name: 'Listing' }));
+    await user.click(screen.getByRole('button', { name: 'Project details' }));
     expect(os.openApp).toHaveBeenCalledWith('viewer', { sym: 'CHESS' });
   });
 

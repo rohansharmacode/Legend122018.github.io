@@ -6,7 +6,7 @@
  */
 import type { Competition, ExperienceEntry, Site } from '../../../content/site';
 import { listInstruments, type Instrument } from './names';
-import { currentLines, introLines, linkLines, out, type OutputLine } from './text';
+import { currentLines, linkLines, out, type OutputLine } from './text';
 
 export interface TreeFile {
   kind: 'file';
@@ -22,7 +22,7 @@ export interface TreeFolder {
   kind: 'folder';
   name: string;
   path: string;
-  /** Count shown beside the folder, for example "15 instruments". */
+  /** What the folder holds, with a count: "Projects, 15 files". */
   note: string;
   /** How many names to print on one row of the tree. */
   perRow: number;
@@ -55,15 +55,15 @@ const SEAT_FILES: readonly (readonly [string, string])[] = [
   ['mbda.txt', 'mbda'],
 ];
 
-const COLOPHON: readonly string[] = [
+const ABOUT: readonly string[] = [
   'RS Desk',
   'A static site, built by hand with Astro, React and TypeScript.',
   'No tracking, no cookies, no backend.',
   '',
   'Fonts, self-hosted, each under the SIL Open Font Licence 1.1:',
-  '  Doto                        display figures',
-  '  Atkinson Hyperlegible Mono  interface and tables',
-  '  Instrument Sans             prose',
+  '  Pixelify Sans, for window titles',
+  '  Atkinson Hyperlegible Mono, for the interface and figures',
+  '  Instrument Sans, for prose',
   '',
   'The apps that run a demo are browser demos or toy models. Each one says so.',
   'Two things on this desk are not in help.',
@@ -108,16 +108,6 @@ function seatLines(item: ExperienceEntry): OutputLine[] {
   return lines;
 }
 
-function tearSheetLines(content: Site): OutputLine[] {
-  return [
-    ...introLines(content),
-    out(''),
-    out(content.identity.shortBio),
-    out(''),
-    ...content.headlineResults.map((item) => out(item.sentence)),
-  ];
-}
-
 function educationLines(content: Site): OutputLine[] {
   const lines: OutputLine[] = [];
   content.education.forEach((item, index) => {
@@ -140,8 +130,9 @@ function longBioLines(content: Site): OutputLine[] {
   return lines;
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+/** "Projects, 15 files". The same notes as in Files. */
+function folderNote(holds: string, count: number): string {
+  return `${holds}, ${count} ${count === 1 ? 'file' : 'files'}`;
 }
 
 /** Build the whole tree. Entries whose content is missing are left out. */
@@ -188,15 +179,14 @@ export function buildTree(content: Site): TreeEntry[] {
   ];
 
   return [
-    file('', 'tearsheet.txt', tearSheetLines(content), 'name, headline, short bio, four lead results'),
     file('', 'current.txt', currentLines(content), 'work in progress'),
-    file('', 'wire.txt', linkLines(content), 'email and links'),
-    file('', 'colophon.txt', COLOPHON.map(out), 'how the site is built, fonts and licences'),
+    file('', 'contact.txt', linkLines(content), 'email and links'),
+    file('', 'about-this-site.txt', ABOUT.map(out), 'how the site is built, fonts and licences'),
     {
       kind: 'folder',
       name: 'book',
       path: 'book',
-      note: plural(book.length, 'instrument', 'instruments'),
+      note: folderNote('Projects', book.length),
       perRow: 5,
       files: book,
     },
@@ -204,7 +194,7 @@ export function buildTree(content: Site): TreeEntry[] {
       kind: 'folder',
       name: 'tape',
       path: 'tape',
-      note: plural(tape.length, 'result', 'results'),
+      note: folderNote('Competitions', tape.length),
       perRow: 3,
       files: tape,
     },
@@ -212,7 +202,7 @@ export function buildTree(content: Site): TreeEntry[] {
       kind: 'folder',
       name: 'seats',
       path: 'seats',
-      note: plural(seats.length, 'role', 'roles'),
+      note: folderNote('Experience', seats.length),
       perRow: 4,
       files: seats,
     },
@@ -220,7 +210,7 @@ export function buildTree(content: Site): TreeEntry[] {
       kind: 'folder',
       name: 'record',
       path: 'record',
-      note: plural(record.length, 'file', 'files'),
+      note: folderNote('About', record.length),
       perRow: 4,
       files: record,
     },

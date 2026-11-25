@@ -11,6 +11,7 @@ export const APP_IDS = [
   'files',
   'viewer',
   'results',
+  'experience',
   'orderbook',
   'chess',
   'orbit',
@@ -56,9 +57,9 @@ export interface Size {
 /** One row of the app registry. */
 export interface AppDefinition {
   id: AppId;
-  /** Window title and launcher label. */
+  /** Window title, dock label and Menu entry. One plain name everywhere. */
   title: string;
-  /** Short upper case code for the command line, for example "CHESS". */
+  /** Short upper case tag, for example "CHESS". Shown beside the name and accepted as a word. */
   mnemonic: string;
   /** Size in CSS pixels when the window first opens. */
   defaultSize: Size;

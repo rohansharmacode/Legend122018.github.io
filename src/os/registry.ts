@@ -1,7 +1,8 @@
 /*
  * The app registry. The shell, the launcher and the command line all read this list.
  * Each load() is a dynamic import, so every app ships as its own chunk.
- * Titles and mnemonics are the desk names from the design spec. The ids are the folder names.
+ * Titles are the plain names a visitor reads everywhere: dock, desktop, Menu, Help and window
+ * titles. Mnemonics are the desk tags shown beside them. The ids are the folder names.
  * This file is shared. Do not change it without telling every coder.
  */
 import type { AppDefinition, AppId } from './types';
@@ -9,9 +10,9 @@ import type { AppDefinition, AppId } from './types';
 export const registry: readonly AppDefinition[] = [
   {
     id: 'home',
-    title: 'Tear Sheet',
+    title: 'Summary',
     mnemonic: 'TS',
-    defaultSize: { width: 640, height: 776 },
+    defaultSize: { width: 1000, height: 752 },
     minSize: { width: 360, height: 280 },
     load: () => import('./apps/home/index'),
   },
@@ -25,7 +26,7 @@ export const registry: readonly AppDefinition[] = [
   },
   {
     id: 'files',
-    title: 'Cabinet',
+    title: 'Files',
     mnemonic: 'CAB',
     defaultSize: { width: 560, height: 520 },
     minSize: { width: 320, height: 260 },
@@ -33,7 +34,7 @@ export const registry: readonly AppDefinition[] = [
   },
   {
     id: 'viewer',
-    title: 'Listing',
+    title: 'Reader',
     mnemonic: 'LST',
     defaultSize: { width: 640, height: 520 },
     minSize: { width: 320, height: 240 },
@@ -41,15 +42,23 @@ export const registry: readonly AppDefinition[] = [
   },
   {
     id: 'results',
-    title: 'Tape',
+    title: 'Competitions',
     mnemonic: 'TAPE',
     defaultSize: { width: 720, height: 520 },
     minSize: { width: 360, height: 260 },
     load: () => import('./apps/results/index'),
   },
   {
+    id: 'experience',
+    title: 'Experience',
+    mnemonic: 'SEAT',
+    defaultSize: { width: 720, height: 520 },
+    minSize: { width: 360, height: 260 },
+    load: () => import('./apps/experience/index'),
+  },
+  {
     id: 'orderbook',
-    title: 'Market Maker',
+    title: 'Market maker',
     mnemonic: 'MM',
     defaultSize: { width: 900, height: 640 },
     minSize: { width: 420, height: 320 },

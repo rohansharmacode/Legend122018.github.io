@@ -10,7 +10,7 @@ function selectedName(): string | null {
   return item.querySelector('.files-row__name')?.textContent ?? null;
 }
 
-describe('Cabinet', () => {
+describe('Files', () => {
   it('renders a tree with the first folder open and selected', () => {
     renderApp(FilesApp);
     expect(screen.getByRole('heading', { name: getApp('files').title })).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe('Cabinet', () => {
     expect(tree.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
   });
 
-  it('moves with the arrow keys and opens a file in Listing with Enter', () => {
+  it('moves with the arrow keys and opens a file in the Reader with Enter', () => {
     const { os } = renderApp(FilesApp);
     const tree = screen.getByRole('tree');
     screen.getByRole('treeitem', { selected: true }).focus();
@@ -60,7 +60,7 @@ describe('Cabinet', () => {
     renderApp(FilesApp);
     const book = deskTree.find((node) => node.kind === 'folder' && node.name === 'book');
     const orbit = book?.kind === 'folder' ? book.children[0] : undefined;
-    const wire = deskTree.find((node) => node.name === 'wire.txt');
+    const wire = deskTree.find((node) => node.name === 'contact.txt');
     expect(orbit?.note).toBeTruthy();
     expect(wire?.note).toBeTruthy();
     expect(
@@ -76,8 +76,8 @@ describe('Cabinet', () => {
     renderApp(FilesApp);
     const book = screen.getByRole('treeitem', { name: /^book\// });
     book.focus();
-    fireEvent.keyDown(book, { key: 'w' });
-    expect(selectedName()).toBe('wire.txt');
+    fireEvent.keyDown(book, { key: 'a' });
+    expect(selectedName()).toBe('about-this-site.txt');
   });
 
   it('does not take Tab or shell chords', () => {
@@ -90,32 +90,44 @@ describe('Cabinet', () => {
     expect(os.openApp).not.toHaveBeenCalled();
   });
 
-  it('offers the demo app for an instrument that has one', () => {
+  it('opens a file in the Reader on one click, and opens or closes a folder on one click', () => {
+    const { os } = renderApp(FilesApp);
+    fireEvent.click(screen.getByText('contact.txt'));
+    expect(os.openApp).toHaveBeenCalledTimes(1);
+    expect(os.openApp).toHaveBeenLastCalledWith('viewer', { path: 'contact.txt' });
+    const book = screen.getByRole('treeitem', { name: /^book\// });
+    fireEvent.click(within(book).getByText('book/'));
+    expect(book).toHaveAttribute('aria-expanded', 'false');
+    expect(os.openApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the note of each file after its name', () => {
+    renderApp(FilesApp);
+    const row = screen.getByText('melr.inst').closest('.files-row') as HTMLElement;
+    expect(row).toHaveTextContent('melr.instMelrose Industries equity research');
+  });
+
+  it('offers the demo app for a project that has one', () => {
     const { os } = renderApp(FilesApp);
     fireEvent.click(screen.getByText('chess.inst'));
     expect(selectedName()).toBe('chess.inst');
-    fireEvent.click(screen.getByRole('button', { name: 'Open Chess' }));
+    expect(screen.getByText(/Click or press Enter to open\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Chess demo' }));
     expect(os.openApp).toHaveBeenLastCalledWith('chess');
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Listing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(os.openApp).toHaveBeenLastCalledWith('viewer', { path: 'book/chess.inst' });
   });
 
   it('offers no demo for a file without one, and no actions for a folder', () => {
     renderApp(FilesApp);
-    expect(screen.queryByRole('button', { name: 'Open in Listing' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
     fireEvent.click(screen.getByText('bcode.inst'));
-    expect(screen.getByRole('button', { name: 'Open in Listing' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Open (Chess|Orbit|Market Maker)$/ })).toBeNull();
-  });
-
-  it('opens a file on a double click', () => {
-    const { os } = renderApp(FilesApp);
-    fireEvent.doubleClick(screen.getByText('wire.txt'));
-    expect(os.openApp).toHaveBeenCalledWith('viewer', { path: 'wire.txt' });
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /demo|sketch/ })).toBeNull();
   });
 });
 
-describe('Cabinet opened at a path', () => {
+describe('Files opened at a path', () => {
   it('opens at a folder from a desktop icon: expanded and selected', () => {
     renderApp(FilesApp, { args: { path: 'tape' } });
     const tree = screen.getByRole('tree');
@@ -133,7 +145,7 @@ describe('Cabinet opened at a path', () => {
     const state = initialTree('book/mmsim.inst');
     expect([...state.expanded]).toEqual(['book']);
     expect(state.selected).toBe('book/mmsim.inst');
-    expect(initialTree('desk:/Wire.txt')).toEqual({ expanded: new Set(), selected: 'wire.txt' });
+    expect(initialTree('desk:/Contact.txt')).toEqual({ expanded: new Set(), selected: 'contact.txt' });
   });
 
   it('falls back to the usual start for an unknown path', () => {

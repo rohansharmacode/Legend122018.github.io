@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { identity } from '../../../content/site';
 import { getApp } from '../../registry';
 import type { AppProps } from '../../types';
+import { copyAddress } from '../../shared/clipboard';
 import { linkById, profileLinks, shortUrl } from '../../shared/copy';
 import { NewTabLink } from '../../shared/NewTabLink';
 import './contact.css';
@@ -22,14 +23,8 @@ export default function ContactApp(_props: AppProps) {
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const email = linkById('email');
 
-  const copyAddress = async () => {
-    try {
-      // The clipboard is missing on pages that are not served securely. That lands in the catch.
-      await navigator.clipboard.writeText(identity.email);
-      setCopyState('copied');
-    } catch {
-      setCopyState('failed');
-    }
+  const copy = async () => {
+    setCopyState((await copyAddress()) ? 'copied' : 'failed');
   };
 
   return (
@@ -44,7 +39,7 @@ export default function ContactApp(_props: AppProps) {
             Write an email
           </a>
         )}
-        <button type="button" className="btn" onClick={copyAddress}>
+        <button type="button" className="btn" onClick={() => void copy()}>
           Copy address
         </button>
       </p>

@@ -30,10 +30,10 @@ test.describe('plain view with JavaScript disabled', () => {
 test.describe('OS view on a 1440x900 desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('mounts the shell and opens the Tear Sheet window', async ({ page }) => {
+  test('mounts the shell and opens the Summary window', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-view', 'os');
-    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Summary', exact: true })).toBeVisible();
     await expect(page.locator('#plain-root')).toBeHidden();
     // The OS stylesheets load with the OS bundle. A fixed shell proves they arrived.
     await expect(page.locator('.os-shell')).toHaveCSS('position', 'fixed');
@@ -56,7 +56,7 @@ test.describe('OS view on a 1440x900 desktop', () => {
     await expect(page.locator('html')).toHaveAttribute('data-view', 'plain');
 
     await page.getByRole('button', { name: 'Desktop view' }).click();
-    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Summary', exact: true })).toBeVisible();
   });
 });
 
@@ -102,7 +102,7 @@ test.describe('plain view chosen on a desktop', () => {
 
     // Asking for the desktop view is what loads the OS bundle.
     await page.getByRole('button', { name: 'Desktop view' }).click();
-    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Summary', exact: true })).toBeVisible();
     expect(plainScripts).toBeLessThanOrEqual(1);
     expect(plainStyles).toBeLessThanOrEqual(1);
     expect(scripts.length).toBeGreaterThan(plainScripts);

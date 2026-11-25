@@ -1,6 +1,6 @@
 /*
  * Console (CLI). A command line over the content model.
- * It opens on the desk ticket: the "ticket" command, run once, with no typing effect.
+ * It opens on two lines that say what it is for. Nothing on the desk needs it.
  * The output is a role="log" region and the input is a real, labelled text input.
  * interpret.ts decides what a line means. This file shows the result and carries out the action.
  * There is no typewriter effect. Only the "sprt" egg prints over time, and only with motion allowed.
@@ -20,7 +20,16 @@ import { sendShellCommand } from '../../shell/commands';
 import type { AppProps } from '../../types';
 import { complete } from './complete';
 import { EMPTY_HISTORY, newer, older, record } from './history';
-import { BOOT_COMMAND, PROMPT, interpret, noAnswerLine } from './interpret';
+import { copyAddress } from '../../shared/clipboard';
+import {
+  CLEARED,
+  COPIED,
+  COPY_FAILED,
+  INTRO,
+  PROMPT,
+  interpret,
+  noAnswerLine,
+} from './interpret';
 import { runSprt, sprtText } from './sprt';
 import { TICKET_TITLE, out, type OutputLine, type TicketRow, type TicketValue } from './text';
 import { PixelIcon } from '../../shared/PixelIcon';
@@ -42,14 +51,12 @@ interface WaitingGroup {
 /** Buttons for the common commands. A press runs the command. */
 const CHIPS: readonly string[] = [
   'help',
-  'ticket',
-  'intro',
-  'current',
-  'book',
-  'tape',
-  'files',
-  'links',
-  'flat',
+  'projects',
+  'competitions',
+  'experience',
+  'contact',
+  'profile',
+  'clear',
 ];
 
 /** Oldest lines drop off after this many. */
@@ -99,7 +106,7 @@ function TicketValueText({ value }: { value: TicketValue }) {
   return <a href={value.href}>{value.text}</a>;
 }
 
-/** The desk ticket: the RS emblem beside a list of keys and values. */
+/** The profile card: the RS emblem beside a list of keys and values. */
 function TicketCard({ rows }: { rows: readonly TicketRow[] }) {
   return (
     <div className="terminal-ticket">
@@ -128,13 +135,9 @@ function TicketCard({ rows }: { rows: readonly TicketRow[] }) {
   );
 }
 
-/** What the Console shows when it opens: the boot command and its output. */
+/** What the Console shows when it opens. */
 function bootLog(): LogLine[] {
-  const lines: LogLine[] = [{ id: 0, kind: 'echo', text: `${PROMPT} ${BOOT_COMMAND}` }];
-  for (const line of interpret(BOOT_COMMAND, site).lines) {
-    lines.push({ ...line, id: lines.length, kind: 'out' });
-  }
-  return lines;
+  return INTRO.map((text, id) => ({ id, kind: 'out', text }));
 }
 
 export default function TerminalApp({ windowId, os }: AppProps) {
@@ -220,7 +223,7 @@ export default function TerminalApp({ windowId, os }: AppProps) {
 
       if (action?.type === 'clear') {
         setLog([]);
-        os.announce('Console cleared.');
+        append([out(CLEARED)]);
         return;
       }
       append([out(`${PROMPT} ${typed}`)], 'echo');
@@ -245,6 +248,9 @@ export default function TerminalApp({ windowId, os }: AppProps) {
         }
         case 'sprt':
           startSprt();
+          break;
+        case 'copy':
+          void copyAddress().then((ok) => append([out(ok ? COPIED : COPY_FAILED)]));
           break;
         default:
           break;
@@ -348,6 +354,12 @@ export default function TerminalApp({ windowId, os }: AppProps) {
         {log.map((line) =>
           line.ticket ? (
             <TicketCard key={line.id} rows={line.ticket} />
+          ) : line.cells ? (
+            // A help row: two cells, so a wrapped line stays in its column.
+            <p key={line.id} className="terminal-line terminal-line--cells">
+              <span className="terminal-cell">{line.cells[0]}</span>
+              <span className="terminal-cell">{line.cells[1]}</span>
+            </p>
           ) : (
             // The log is a polite live region. Egg rows opt out, so a screen reader hears the
             // header and the verdict and not a queue of checkpoints.

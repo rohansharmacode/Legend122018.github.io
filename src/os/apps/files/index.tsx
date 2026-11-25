@@ -1,12 +1,13 @@
 /*
- * Cabinet: a file manager over the virtual tree in tree.ts.
- * One pane with role="tree". Enter opens a file in Listing.
- * A status line under the tree names the selected row and gives the same actions as buttons.
+ * Files: a file manager over the virtual desk tree.
+ * One pane with role="tree". One click or Enter on a file opens it in the Reader.
+ * One click on a folder opens or closes it.
+ * A status line pinned to the bottom names the selected row and gives the same actions as buttons.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { getApp } from '../../registry';
 import type { AppProps } from '../../types';
-import { DEMO_NAMES } from '../../shared/copy';
+import { DEMO_LABELS } from '../../shared/copy';
 import { pressKey, toggleFolder, visibleRows, type TreeRow, type TreeState } from './nav';
 import { ROOT_LABEL, deskTree, findNode, instrumentForFile, type DeskFile } from '../../shared/deskTree';
 import './files.css';
@@ -19,7 +20,7 @@ const INITIAL: TreeState = {
 };
 
 /**
- * The tree as it opens. With args.path the Cabinet opens at that folder or file:
+ * The tree as it opens. With args.path Files opens at that folder or file:
  * the folder is expanded (for a file, the folder that holds it) and the row is selected.
  * An unknown path gives the usual start.
  */
@@ -73,6 +74,9 @@ export default function FilesApp({ args, os }: AppProps) {
     const next = { ...state, selected: row.node.path };
     setState(row.node.kind === 'folder' ? toggleFolder(next, row.node.path) : next);
     items.current.get(row.node.path)?.focus();
+    if (row.node.kind === 'file') {
+      openFile(row.node);
+    }
   };
 
   const renderRow = (row: TreeRow) => {
@@ -107,17 +111,14 @@ export default function FilesApp({ args, os }: AppProps) {
           className="files-row"
           data-level={row.level}
           onClick={() => onRowClick(row)}
-          onDoubleClick={() => {
-            if (node.kind === 'file') {
-              openFile(node);
-            }
-          }}
         >
           <span className="files-row__mark" aria-hidden="true">
             {isFolder ? (isOpen ? 'v' : '>') : ''}
           </span>
           <span className="files-row__name">{label}</span>
-          {isFolder && <span className="files-row__note">{node.note}</span>}
+          <span className={isFolder ? 'files-row__note' : 'files-row__note files-row__note--file'}>
+            {node.note}
+          </span>
         </span>
         {isFolder && isOpen && (
           <ul role="group" className="files-group">
@@ -151,17 +152,17 @@ export default function FilesApp({ args, os }: AppProps) {
             </span>{' '}
             {selected.kind === 'folder'
               ? `${selected.note}.`
-              : `${selected.note}. Enter opens it in Listing.`}
+              : `${selected.note}. Click or press Enter to open.`}
           </p>
         )}
         {selectedFile && (
           <p className="files-status__actions">
             <button type="button" className="btn" onClick={() => openFile(selectedFile)}>
-              Open in Listing
+              Open
             </button>
             {demo && (
               <button type="button" className="btn" onClick={() => os.openApp(demo)}>
-                Open {DEMO_NAMES[demo]}
+                {DEMO_LABELS[demo]}
               </button>
             )}
           </p>

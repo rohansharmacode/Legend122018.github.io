@@ -14,39 +14,38 @@ describe('complete', () => {
     expect(tab('read ')).toBeNull();
   });
 
-  it('completes a command', () => {
+  it('completes a word from the shared word list', () => {
     expect(tab('he')).toBe('help');
-    expect(tab('in')).toBe('intro');
+    expect(tab('ex')).toBe('experience');
     expect(tab('fl')).toBe('flat');
     expect(tab('HE')).toBe('help');
   });
 
   it('adds a space after a word that takes an argument', () => {
     expect(tab('qu')).toBe('quote ');
-    expect(tab('re')).toBe('read ');
+    expect(tab('rea')).toBe('read ');
     expect(tab('sn')).toBe('snap ');
-    expect(tab('ls')).toBe('LST ');
+    expect(tab('op')).toBe('open ');
   });
 
-  it('completes a mnemonic or a symbol in capitals', () => {
-    expect(tab('ch')).toBe('CHESS');
-    expect(tab('or')).toBe('ORB');
+  it('completes an app word in lower case and a project code in capitals', () => {
+    expect(tab('ch')).toBe('chess');
     expect(tab('mms')).toBe('MMSIM');
     expect(tab('ge')).toBe('GECKO');
   });
 
   it('gives null when the word is already whole', () => {
     expect(tab('help')).toBeNull();
-    expect(tab('CHESS')).toBeNull();
+    expect(tab('chess')).toBeNull();
     expect(tab('quote MMSIM')).toBeNull();
-    expect(tab('read wire.txt')).toBeNull();
+    expect(tab('read contact.txt')).toBeNull();
   });
 
   it('gives null when nothing matches', () => {
     expect(tab('zz')).toBeNull();
     expect(tab('quote zz')).toBeNull();
     expect(tab('read zz')).toBeNull();
-    expect(tab('intro x')).toBeNull();
+    expect(tab('help x')).toBeNull();
   });
 
   it('gives null when several words match and share nothing more', () => {
@@ -64,21 +63,21 @@ describe('complete', () => {
     expect(tab('read r')).toBe('read record/');
   });
 
-  it('completes a symbol after quote and LST', () => {
+  it('completes a code after quote', () => {
     expect(tab('quote mms')).toBe('quote MMSIM');
     expect(tab('quote f3')).toBe('quote F360');
-    expect(tab('LST bc')).toBe('LST BCODE');
-    expect(tab('lst ti')).toBe('lst TIPS');
   });
 
-  it('completes a path after read', () => {
-    expect(tab('read w')).toBe('read wire.txt');
+  it('completes a path after read or cat', () => {
+    expect(tab('read con')).toBe('read contact.txt');
+    expect(tab('cat ab')).toBe('cat about-this-site.txt');
     expect(tab('read book/mm')).toBe('read book/mmsim.inst');
     expect(tab('read seats/h')).toBe('read seats/hrt-visit.txt');
     expect(tab('read record/sk')).toBe('read record/skills.txt');
   });
 
-  it('completes a side after snap', () => {
+  it('completes a word after open, and a side after snap', () => {
+    expect(tab('open exp')).toBe('open experience');
     expect(tab('snap l')).toBe('snap left');
     expect(tab('snap f')).toBe('snap full');
     expect(tab('snap r')).toBeNull();
@@ -86,7 +85,7 @@ describe('complete', () => {
   });
 
   it('does not complete past the second word', () => {
-    expect(tab('LST MMSIM g')).toBeNull();
+    expect(tab('quote MMSIM g')).toBeNull();
     expect(tab('snap left r')).toBeNull();
   });
 
@@ -96,7 +95,7 @@ describe('complete', () => {
   });
 
   it('always ends in a state where a second Tab leaves', () => {
-    for (const start of ['he', 'qu', 'ch', 'cu', 'read bo', 'quote mms', 'snap l', 'read w']) {
+    for (const start of ['he', 'qu', 'ch', 'cu', 'read bo', 'quote mms', 'snap l', 'read con']) {
       let text = start;
       // No chain of completions is longer than a few steps.
       for (let step = 0; step < 5; step += 1) {

@@ -1,37 +1,28 @@
 /*
- * Names the Console uses that are not in the content model:
- * the desk name of each app, its mnemonic, and the watchlist symbols.
- * The facts behind each symbol stay in src/content/site.ts. Only the project id is kept here.
+ * Names the Console uses that are not in the content model: the name and tag of each app,
+ * read from the registry, and the project codes.
+ * The facts behind each code stay in src/content/site.ts. Only the project id is kept here.
  */
 import type { Project, Site } from '../../../content/site';
+import { getApp, registry } from '../../registry';
 import type { AppId } from '../../types';
 
 export interface ConsoleApp {
   id: AppId;
   /** The name printed after "Opened". */
   name: string;
-  /** Upper case code typed at the prompt. */
+  /** Upper case tag, also accepted as a word. */
   mnemonic: string;
 }
 
-export const APPS: readonly ConsoleApp[] = [
-  { id: 'home', name: 'Tear Sheet', mnemonic: 'TS' },
-  { id: 'terminal', name: 'Console', mnemonic: 'CLI' },
-  { id: 'files', name: 'Cabinet', mnemonic: 'CAB' },
-  { id: 'viewer', name: 'Listing', mnemonic: 'LST' },
-  { id: 'results', name: 'Tape', mnemonic: 'TAPE' },
-  { id: 'orderbook', name: 'Market Maker', mnemonic: 'MM' },
-  { id: 'chess', name: 'Chess', mnemonic: 'CHESS' },
-  { id: 'orbit', name: 'Orbit', mnemonic: 'ORB' },
-  { id: 'contact', name: 'Contact', mnemonic: 'MAIL' },
-];
-
-/** The Listing app needs a symbol, so it is opened with "LST SYM". */
-export const LISTING_ID: AppId = 'viewer';
-export const LISTING_MNEMONIC = 'LST';
+export const APPS: readonly ConsoleApp[] = registry.map((app) => ({
+  id: app.id,
+  name: app.title,
+  mnemonic: app.mnemonic,
+}));
 
 export function appName(id: AppId): string {
-  return APPS.find((app) => app.id === id)?.name ?? id;
+  return getApp(id).title;
 }
 
 export interface WatchSymbol {
@@ -42,7 +33,7 @@ export interface WatchSymbol {
   last: string;
 }
 
-/** Watchlist order. */
+/** Order of the project list. */
 export const SYMBOLS: readonly WatchSymbol[] = [
   { sym: 'ORBIT', projectId: 'orbit', last: '4/~200' },
   { sym: 'MMSIM', projectId: 'market-making-simulator', last: 'SHARPE 2.2' },
@@ -79,7 +70,7 @@ export function listInstruments(content: Site): Instrument[] {
   return found;
 }
 
-/** Find an instrument by symbol. The match ignores case. */
+/** Find a project by its code. The match ignores case. */
 export function findInstrument(content: Site, sym: string): Instrument | undefined {
   const wanted = sym.trim().toUpperCase();
   return listInstruments(content).find((item) => item.sym === wanted);

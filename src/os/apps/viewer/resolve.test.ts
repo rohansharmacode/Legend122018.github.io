@@ -44,15 +44,15 @@ describe('resolveTarget', () => {
   });
 
   it('opens a text file by path', () => {
-    const target = resolveTarget({ path: 'wire.txt' });
+    const target = resolveTarget({ path: 'contact.txt' });
     expect(target.kind).toBe('text');
     if (target.kind === 'text') {
-      expect(target.file.name).toBe('wire.txt');
+      expect(target.file.name).toBe('contact.txt');
     }
   });
 
   it('lets a path win over a symbol', () => {
-    expect(resolveTarget({ path: 'wire.txt', sym: 'MMSIM' }).kind).toBe('text');
+    expect(resolveTarget({ path: 'contact.txt', sym: 'MMSIM' }).kind).toBe('text');
   });
 
   it('skips a blank argument and uses the next one', () => {

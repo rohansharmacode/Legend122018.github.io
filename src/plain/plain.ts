@@ -9,7 +9,7 @@ import type { HeadlineResult, Identity, Project, SiteLink, TickerItem } from '..
  * so the two values are repeated here. They must equal --bg of the desk and paper themes
  * in src/styles/tokens.css. plain.test.ts checks that.
  */
-export const THEME_COLOUR = { dark: '#0F1730', light: '#F5F8FC' } as const;
+export const THEME_COLOUR = { dark: '#060C1C', light: '#F5F8FC' } as const;
 
 /** Pixel size of the Open Graph image in public/. */
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const;

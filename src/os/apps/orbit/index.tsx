@@ -60,7 +60,7 @@ export default function OrbitApp(_props: AppProps) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open Orbit site{' '}
+            Orbit website{' '}
             <span className="visually-hidden">(opens in a new tab)</span>
           </a>
         )}

@@ -101,10 +101,9 @@ describe('virtual file tree', () => {
 
   it('has the root files and the four folders, in order', () => {
     expect(tree.map((entry) => (entry.kind === 'folder' ? `${entry.name}/` : entry.name))).toEqual([
-      'tearsheet.txt',
       'current.txt',
-      'wire.txt',
-      'colophon.txt',
+      'contact.txt',
+      'about-this-site.txt',
       'book/',
       'tape/',
       'seats/',
@@ -113,11 +112,11 @@ describe('virtual file tree', () => {
   });
 
   it('counts what each folder holds', () => {
-    expect(folder(tree, 'book').note).toBe('15 instruments');
-    expect(folder(tree, 'tape').note).toBe('7 results');
-    expect(folder(tree, 'seats').note).toBe('7 roles');
-    expect(folder(tree, 'record').note).toBe('6 files');
-    expect(filePaths(tree)).toHaveLength(4 + 15 + 7 + 7 + 6);
+    expect(folder(tree, 'book').note).toBe('Projects, 15 files');
+    expect(folder(tree, 'tape').note).toBe('Competitions, 7 files');
+    expect(folder(tree, 'seats').note).toBe('Experience, 7 files');
+    expect(folder(tree, 'record').note).toBe('About, 6 files');
+    expect(filePaths(tree)).toHaveLength(3 + 15 + 7 + 7 + 6);
   });
 
   it('names the files as the design does', () => {
@@ -226,14 +225,7 @@ describe('virtual file tree', () => {
   });
 
   it('builds the root files and the record from the content', () => {
-    const sheet = textOf(fileAt(tree, 'tearsheet.txt'));
-    expect(sheet).toContain(site.identity.name);
-    expect(sheet).toContain(site.identity.headline);
-    expect(sheet).toContain(site.identity.shortBio);
-    for (const result of site.headlineResults) {
-      expect(sheet).toContain(result.sentence);
-    }
-    expect(textOf(fileAt(tree, 'wire.txt'))).toContain(site.identity.email);
+    expect(textOf(fileAt(tree, 'contact.txt'))).toContain(site.identity.email);
     expect(fileAt(tree, 'record/skills.txt').lines).toHaveLength(5);
     expect(fileAt(tree, 'record/awards.txt').lines).toHaveLength(site.awards.length);
     expect(textOf(fileAt(tree, 'record/long-bio.txt'))).toBe(site.identity.longBio.join('\n\n'));
@@ -242,15 +234,16 @@ describe('virtual file tree', () => {
     expect(fileAt(tree, 'record/interests.txt').lines.map((line) => line.text)).toEqual(site.interests);
   });
 
-  it('ends the colophon with the hint about the two hidden things', () => {
-    const lines = fileAt(tree, 'colophon.txt').lines;
+  it('ends about-this-site.txt with the hint about the two hidden things', () => {
+    const lines = fileAt(tree, 'about-this-site.txt').lines;
+    expect(textOf(fileAt(tree, 'about-this-site.txt'))).not.toContain('Doto');
     expect(lines[lines.length - 1]?.text).toBe('Two things on this desk are not in help.');
   });
 
   it('follows the content when it changes', () => {
     const fewer: Site = { ...site, projects: site.projects.slice(0, 1) };
     const small = buildTree(fewer);
-    expect(folder(small, 'book').note).toBe('1 instrument');
+    expect(folder(small, 'book').note).toBe('Projects, 1 file');
     expect(folder(small, 'book').files.map((file) => file.name)).toEqual(['orbit.inst']);
   });
 });
@@ -259,7 +252,7 @@ describe('paths', () => {
   const tree = buildTree(site);
 
   it('tidies a typed path', () => {
-    expect(normalisePath('wire.txt')).toBe('wire.txt');
+    expect(normalisePath('contact.txt')).toBe('contact.txt');
     expect(normalisePath('  desk:/Book/MMSIM.inst ')).toBe('book/mmsim.inst');
     expect(normalisePath('./book/mmsim.inst')).toBe('book/mmsim.inst');
     expect(normalisePath('/book//mmsim.inst/')).toBe('book/mmsim.inst');
@@ -268,7 +261,8 @@ describe('paths', () => {
   });
 
   it('tells a file from a folder from nothing', () => {
-    expect(lookUp(tree, 'wire.txt').kind).toBe('file');
+    expect(lookUp(tree, 'contact.txt').kind).toBe('file');
+    expect(lookUp(tree, 'wire.txt').kind).toBe('missing');
     expect(lookUp(tree, 'DESK:/tape/2026-09-chessathon.txt').kind).toBe('file');
     expect(lookUp(tree, 'book').kind).toBe('folder');
     expect(lookUp(tree, 'book/').kind).toBe('folder');
@@ -284,18 +278,18 @@ describe('tree as text', () => {
 
   it('starts at the root and lists root files with a note', () => {
     expect(lines[0]).toBe('desk:/');
-    expect(lines[1]).toBe('  tearsheet.txt        name, headline, short bio, four lead results');
-    expect(lines).toContain('  wire.txt             email and links');
+    expect(lines[1]).toBe('  current.txt          work in progress');
+    expect(lines).toContain('  contact.txt          email and links');
   });
 
   it('lists each folder with its count, then its files in columns', () => {
-    const book = lines.indexOf('  book/                15 instruments');
+    const book = lines.indexOf('  book/                Projects, 15 files');
     expect(book).toBeGreaterThan(0);
     expect(lines[book + 1]).toBe('    orbit.inst  mmsim.inst  chess.inst  bcode.inst  tips.inst');
     expect(lines[book + 2]).toBe('    shift.inst  port.inst   melr.inst   badm.inst   lap.inst');
-    expect(lines).toContain('  tape/                7 results');
-    expect(lines).toContain('  seats/               7 roles');
-    expect(lines).toContain('  record/              6 files');
+    expect(lines).toContain('  tape/                Competitions, 7 files');
+    expect(lines).toContain('  seats/               Experience, 7 files');
+    expect(lines).toContain('  record/              About, 6 files');
     expect(lines[lines.length - 1]).toBe('    interests.txt    communities.txt');
   });
 

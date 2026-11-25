@@ -1,5 +1,5 @@
 /*
- * Market Maker (MM). A toy market-making model that runs in the browser.
+ * Market maker (MM). A toy market-making model that runs in the browser.
  *
  * The window opens on a poster: the real project's facts and one button. The engine and
  * the panel are a separate chunk that loads only when the visitor presses that button.
@@ -7,6 +7,7 @@
  */
 import { useId, useState, type ComponentType } from 'react';
 import { getProject } from '../../../content/site';
+import { getApp } from '../../registry';
 import type { AppProps, OsApi } from '../../types';
 import './orderbook.css';
 
@@ -37,7 +38,7 @@ export default function OrderBookApp({ os }: AppProps) {
   return (
     <section className="orderbook" aria-labelledby={titleId}>
       <h2 id={titleId} className="orderbook__title">
-        Market Maker
+        {getApp('orderbook').title}
       </h2>
       <p className="orderbook__label">
         Toy model running in your browser. The real simulator is in Python.
@@ -83,7 +84,7 @@ export default function OrderBookApp({ os }: AppProps) {
               className="btn"
               onClick={() => os.openApp('viewer', { id: project.id })}
             >
-              Listing
+              Project details
             </button>
             {project.link && (
               <a className="btn" href={project.link} target="_blank" rel="noopener noreferrer">

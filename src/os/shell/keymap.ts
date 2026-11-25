@@ -101,16 +101,16 @@ export interface Shortcut {
   also?: string;
 }
 
-/** The list shown in the shortcuts dialog. */
+/** The keyboard table in the Help dialog. */
 export const SHORTCUTS: readonly Shortcut[] = [
   {
-    action: 'Open launcher (the command line)',
+    action: 'Open the Menu',
     chords: [
       ['Ctrl', 'K'],
       ['Cmd', 'K'],
     ],
     note: 'Esc closes it and goes back.',
-    buttons: ['Launcher'],
+    buttons: ['Menu'],
   },
   {
     action: 'Next window',

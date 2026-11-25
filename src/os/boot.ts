@@ -2,6 +2,13 @@
  * Boot script for the page. It is small on purpose: phones run only this file.
  * It picks a view, then loads the OS bundle (main.tsx) only when the OS view is wanted.
  * The plain page works without this script.
+ *
+ * Addresses and history:
+ *   /?view=plain   the plain view, whatever is stored. Not stored.
+ *   /#/app/<id>    on a desktop, the desk, whatever is stored. Not stored.
+ * Each history entry carries the view it showed. A switch by the visitor adds an entry,
+ * so Back returns to the other view. The desk stays mounted while the plain view shows,
+ * so its windows and demos are still there when the visitor comes back.
  */
 import type { ViewMode } from './types';
 import { DESKTOP_QUERY, VIEW_KEY, chooseView, parseStoredView } from './view';
@@ -12,6 +19,9 @@ const root = document.documentElement;
 const plainRoot = document.getElementById('plain-root');
 const osRoot = document.getElementById('os-root');
 const desktopButton = document.getElementById('desktop-view');
+
+/** The query that names the plain view in the address. */
+const PLAIN_SEARCH = '?view=plain';
 
 let osModule: OsModule | null = null;
 
@@ -32,6 +42,7 @@ function store(view: ViewMode): void {
   }
 }
 
+/** Show the plain page. The desk stays mounted, hidden and inert. */
 function showPlain(): void {
   root.dataset.view = 'plain';
   if (plainRoot) {
@@ -40,8 +51,8 @@ function showPlain(): void {
   }
   if (osRoot) {
     osRoot.hidden = true;
+    osRoot.inert = true;
   }
-  osModule?.unmount();
 }
 
 /**
@@ -56,6 +67,7 @@ async function showOs(takeFocus: boolean): Promise<void> {
   plainRoot.inert = true;
   plainRoot.hidden = true;
   osRoot.hidden = false;
+  osRoot.inert = false;
   try {
     osModule ??= await import('./main');
     // The visitor may have switched back while the bundle was loading.
@@ -68,21 +80,42 @@ async function showOs(takeFocus: boolean): Promise<void> {
   }
 }
 
-/** Switch view without a reload and remember the choice. */
-export function setView(view: ViewMode): void {
-  store(view);
+function show(view: ViewMode, takeFocus: boolean): void {
   if (view === 'os') {
-    void showOs(true);
+    void showOs(takeFocus);
     return;
   }
-  // The address named a desk window. It means nothing on the plain page.
-  if (window.location.hash.startsWith('#/app/')) {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  }
   showPlain();
-  // Keep keyboard users in a known place after the OS view goes away.
-  desktopButton?.focus();
+  if (takeFocus) {
+    // Keep keyboard users in a known place after the OS view goes away.
+    desktopButton?.focus();
+  }
 }
+
+/** The address of a view: the plain view has its own query, the desk has none. */
+function addressOf(view: ViewMode): string {
+  const path = window.location.pathname;
+  return view === 'plain' ? `${path}${PLAIN_SEARCH}` : path;
+}
+
+/** Switch view without a reload, remember the choice and add a history entry. */
+export function setView(view: ViewMode): void {
+  if (root.dataset.view === view) {
+    return;
+  }
+  store(view);
+  window.history.pushState({ view }, '', addressOf(view));
+  show(view, true);
+}
+
+// Back and Forward: an entry made by this script names its view.
+window.addEventListener('popstate', (event) => {
+  const wanted = parseStoredView((event.state as { view?: string } | null)?.view);
+  if (wanted && wanted !== root.dataset.view) {
+    store(wanted);
+    show(wanted, true);
+  }
+});
 
 // Alt+P switches view from either side. The key is matched by position, not by letter.
 window.addEventListener('keydown', (event) => {
@@ -99,9 +132,21 @@ if (desktopButton) {
 }
 
 const desktop = typeof window.matchMedia === 'function' && window.matchMedia(DESKTOP_QUERY).matches;
+const askedPlain = new URLSearchParams(window.location.search).get('view') === 'plain';
+const askedDesk = desktop && window.location.hash.startsWith('#/app/');
 
-if (chooseView({ stored: readStored(), desktop }) === 'os') {
-  void showOs(false);
+let first: ViewMode;
+if (askedPlain) {
+  first = 'plain';
+} else if (askedDesk) {
+  first = 'os';
 } else {
-  showPlain();
+  first = chooseView({ stored: readStored(), desktop });
 }
+
+const state: unknown = window.history.state;
+window.history.replaceState(
+  { ...(typeof state === 'object' && state !== null ? state : {}), view: first },
+  '',
+);
+show(first, false);

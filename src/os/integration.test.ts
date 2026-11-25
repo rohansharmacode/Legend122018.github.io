@@ -1,14 +1,14 @@
 /*
  * Checks that the parts of the desk agree with each other.
- * The shell, the Console and the Cabinet each keep their own list of desk names
- * (app names, mnemonics, watchlist symbols, file paths). These tests fail if one drifts.
+ * The shell, the Console and Files share one set of desk names (app names, tags,
+ * project codes, file paths). These tests fail if one drifts.
  */
 import { describe, expect, it } from 'vitest';
 import { site } from '../content/site';
 import { APPS, SYMBOLS } from './apps/terminal/names';
 import { buildTree, filePaths } from './apps/terminal/tree';
 import { registry } from './registry';
-import { DEMO_NAMES } from './shared/copy';
+import { DEMO_LABELS } from './shared/copy';
 import { deskTree, instruments } from './shared/deskTree';
 import { watchlist } from './shared/instruments';
 
@@ -19,10 +19,31 @@ describe('desk names', () => {
     );
   });
 
-  it('the "Open ..." buttons use the registry names', () => {
-    for (const [id, name] of Object.entries(DEMO_NAMES)) {
-      expect(registry.find((app) => app.id === id)?.title).toBe(name);
+  it('the demo buttons start with the registry names', () => {
+    expect(DEMO_LABELS).toEqual({
+      orderbook: 'Market maker demo',
+      chess: 'Chess demo',
+      orbit: 'Orbit sketch',
+    });
+    for (const [id, label] of Object.entries(DEMO_LABELS)) {
+      expect(label.startsWith(registry.find((app) => app.id === id)?.title ?? '?')).toBe(true);
     }
+  });
+
+  it('lists ten apps, each with one plain name and one tag', () => {
+    expect(registry).toHaveLength(10);
+    expect(registry.map((app) => [app.title, app.mnemonic])).toEqual([
+      ['Summary', 'TS'],
+      ['Console', 'CLI'],
+      ['Files', 'CAB'],
+      ['Reader', 'LST'],
+      ['Competitions', 'TAPE'],
+      ['Experience', 'SEAT'],
+      ['Market maker', 'MM'],
+      ['Chess', 'CHESS'],
+      ['Orbit', 'ORB'],
+      ['Contact', 'MAIL'],
+    ]);
   });
 
   it('no watchlist symbol is also an app mnemonic, except where the app owns the word', () => {
@@ -43,14 +64,14 @@ describe('watchlist', () => {
     expect(SYMBOLS.map(({ sym, projectId, last }) => ({ sym, projectId, last }))).toEqual(shell);
   });
 
-  it('uses the same symbols as the Cabinet and the Listing', () => {
+  it('uses the same codes as Files and the Reader', () => {
     const cabinet = Object.fromEntries(instruments().map((item) => [item.project.id, item.symbol]));
     expect(cabinet).toEqual(Object.fromEntries(shell.map((row) => [row.projectId, row.sym])));
   });
 });
 
 describe('file tree', () => {
-  it('has the same paths in the Cabinet and in the Console', () => {
+  it('has the same paths in Files and in the Console', () => {
     const cabinet = deskTree.flatMap((node) =>
       node.kind === 'file' ? [node.path] : node.children.map((file) => file.path),
     );

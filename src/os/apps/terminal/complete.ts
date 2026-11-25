@@ -4,30 +4,33 @@
  * On null the component lets Tab move focus, so the Console never traps the keyboard.
  */
 import type { Site } from '../../../content/site';
-import { COMMAND_WORDS, SNAP_WORDS } from './interpret';
-import { APPS, listInstruments } from './names';
+import { ARGUMENT_WORDS, SNAP_SIDES, knownWords } from '../../shared/words';
+import { listInstruments } from './names';
 import { buildTree, filePaths } from './tree';
 
 /** First words that take an argument. They get a space after them. */
-const TAKES_ARGUMENT = new Set(['quote', 'read', 'snap', 'lst']);
+const TAKES_ARGUMENT = new Set(ARGUMENT_WORDS);
+
+/** Words of one word only: the Console completes one word at a time. */
+function singleWords(): string[] {
+  return knownWords().filter((word) => !word.includes(' ') && /^[a-z]/.test(word));
+}
 
 function firstWords(content: Site): string[] {
-  return [
-    ...COMMAND_WORDS,
-    ...APPS.map((app) => app.mnemonic),
-    ...listInstruments(content).map((item) => item.sym),
-  ];
+  return [...singleWords(), ...listInstruments(content).map((item) => item.sym)];
 }
 
 function argumentWords(command: string, content: Site): string[] {
   switch (command.toLowerCase()) {
     case 'quote':
-    case 'lst':
       return listInstruments(content).map((item) => item.sym);
     case 'read':
+    case 'cat':
       return filePaths(buildTree(content));
     case 'snap':
-      return [...SNAP_WORDS];
+      return [...SNAP_SIDES];
+    case 'open':
+      return singleWords();
     default:
       return [];
   }

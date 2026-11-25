@@ -1,5 +1,5 @@
 /*
- * Pure logic for Listing: pick the page from the window arguments, and cut a project's
+ * Pure logic for the Reader: pick the page from the window arguments, and cut a project's
  * text into the rows the page shows. Arguments are untrusted. They are only ever compared
  * with known names or shown back as plain text.
  */
@@ -19,8 +19,8 @@ export type Target =
   | { kind: 'text'; file: DeskFile }
   | { kind: 'missing'; message: string };
 
-export const NO_INSTRUMENT = 'No instrument with that symbol.';
-export const NO_ARGUMENT = 'LST needs a symbol. Example: LST MMSIM GO.';
+export const NO_INSTRUMENT = 'No project with that code.';
+export const NO_ARGUMENT = 'Nothing to show. Select a project in the Summary or a file in Files.';
 
 const MAX_SHOWN = 80;
 
@@ -40,7 +40,7 @@ function firstText(...values: Array<string | undefined>): string | undefined {
 
 /**
  * Which page to show.
- *   path (or file)  a path in the Cabinet tree: "book/mmsim.inst", "tape/2026-10-accel.txt"
+ *   path (or file)  a path in the desk tree: "book/mmsim.inst", "tape/2026-10-accel.txt"
  *   sym (or id)     an instrument symbol or a project id: "MMSIM", "market-making-simulator"
  * A path wins over a symbol.
  */

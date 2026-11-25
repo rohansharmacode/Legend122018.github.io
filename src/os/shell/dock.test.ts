@@ -1,36 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { findNode } from '../shared/deskTree';
+import { getApp } from '../registry';
+import { ABOUT_PATH, findNode } from '../shared/deskTree';
 import { APP_IDS } from '../types';
-import { DESKTOP_PATHS, appForNode } from './DesktopIcons';
+import { SHORTCUTS } from './DesktopIcons';
 import { DOCK_GROUPS, dockLabel } from './Dock';
 import { rovingIndex } from './roving';
 
 describe('dock groups', () => {
-  it('hold every app once, and nothing else', () => {
+  it('hold every app but the Reader once, in the order of the spec', () => {
     const ids = DOCK_GROUPS.flat();
-    expect([...ids].sort()).toEqual([...APP_IDS].sort());
+    expect([...ids].sort()).toEqual(APP_IDS.filter((id) => id !== 'viewer').sort());
     expect(new Set(ids).size).toBe(ids.length);
+    expect(DOCK_GROUPS.map((group) => group.map((id) => getApp(id).title))).toEqual([
+      ['Summary', 'Competitions', 'Experience', 'Contact'],
+      ['Market maker', 'Chess', 'Orbit'],
+      ['Console', 'Files'],
+    ]);
   });
 });
 
 describe('dockLabel', () => {
-  it('names the app, its mnemonic and whether it is running', () => {
-    expect(dockLabel('Market Maker', 'MM', false)).toBe('Market Maker, MM');
-    expect(dockLabel('Market Maker', 'MM', true)).toBe('Market Maker, MM, running');
+  it('starts with the visible name, then the tag and whether the app is running', () => {
+    expect(dockLabel('Summary', 'TS', false)).toBe('Summary, TS');
+    expect(dockLabel('Summary', 'TS', true)).toBe('Summary, TS, running');
   });
 });
 
 describe('desktop icons', () => {
-  it('point at files and folders that are in the desk tree', () => {
-    const nodes = DESKTOP_PATHS.map((path) => findNode(path));
-    expect(nodes.map((node) => node?.kind)).toEqual(['file', 'folder', 'folder', 'file', 'file']);
-    expect(nodes.map((node) => (node ? appForNode(node) : null))).toEqual([
-      'viewer',
-      'files',
-      'files',
-      'viewer',
-      'viewer',
+  it('are shortcuts with the plain names, top to bottom', () => {
+    expect(SHORTCUTS.map((shortcut) => shortcut.name)).toEqual([
+      'Summary',
+      'Competitions',
+      'Experience',
+      'Contact',
+      'About this site',
     ]);
+  });
+
+  it('open the window the label names, and only About this site opens the Reader', () => {
+    for (const shortcut of SHORTCUTS.slice(0, 4)) {
+      expect(getApp(shortcut.appId).title).toBe(shortcut.name);
+      expect(shortcut.args).toBeUndefined();
+    }
+    const about = SHORTCUTS[4];
+    expect(about?.appId).toBe('viewer');
+    expect(about?.args).toEqual({ path: ABOUT_PATH });
+    expect(findNode(ABOUT_PATH)?.kind).toBe('file');
   });
 });
 

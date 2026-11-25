@@ -1,18 +1,19 @@
 /*
- * Listing: one description page for an instrument (a project) or a text file.
+ * Reader: one description page for a project or a text file.
  * The page is chosen by args.path, args.sym or args.id. See resolve.ts.
- * Instruments get three tabs: Summary, Figures and Links. Text files get one plain pane.
+ * Projects get three tabs: Overview, Figures and Links. Text files get one plain pane.
+ * The window is titled with the item it shows.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { getApp } from '../../registry';
 import type { AppProps, OsApi } from '../../types';
 import type { DeskFile, Instrument } from '../../shared/deskTree';
-import { DEMO_NAMES, shortUrl } from '../../shared/copy';
+import { DEMO_LABELS, shortUrl } from '../../shared/copy';
 import { NewTabLink } from '../../shared/NewTabLink';
 import { NO_ARGUMENT, figureRows, linkLabel, resolveTarget, splitStatus } from './resolve';
 import './viewer.css';
 
-const TABS = ['Summary', 'Figures', 'Links'] as const;
+const TABS = ['Overview', 'Figures', 'Links'] as const;
 
 function InstrumentPage({ instrument, os }: { instrument: Instrument; os: OsApi }) {
   const { project, symbol } = instrument;
@@ -137,7 +138,7 @@ function InstrumentPage({ instrument, os }: { instrument: Instrument; os: OsApi 
         <p className="viewer-actions">
           {demo && (
             <button type="button" className="btn btn--primary" onClick={() => os.openApp(demo)}>
-              Open {DEMO_NAMES[demo]}
+              {DEMO_LABELS[demo]}
             </button>
           )}
           {project.link && (
@@ -174,9 +175,9 @@ export default function ViewerApp({ windowId, args, os }: AppProps) {
 
   let windowTitle = appTitle;
   if (target.kind === 'instrument') {
-    windowTitle = `${appTitle}: ${target.instrument.symbol}`;
+    windowTitle = target.instrument.project.name;
   } else if (target.kind === 'text') {
-    windowTitle = `${appTitle}: ${target.file.name}`;
+    windowTitle = target.file.name;
   }
 
   useEffect(() => {

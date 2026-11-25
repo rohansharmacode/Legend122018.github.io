@@ -6,18 +6,19 @@
  * Other code relies only on the Shell export and its props.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { DeskNode } from '../shared/deskTree';
+import type { ShowListener } from '../main';
+import { copyAddress } from '../shared/clipboard';
 import type { AppArgs, AppId, OsApi, ViewMode } from '../types';
 import {
   COMMAND_EVENT,
-  LISTING_APP,
+  RESET_MESSAGE,
   runCommand,
   type CommandEventDetail,
   type Effect,
   type Theme,
 } from './commands';
 import { formatDeepLink, parseDeepLink } from './deeplink';
-import { DesktopIcons, appForNode } from './DesktopIcons';
+import { DesktopIcons } from './DesktopIcons';
 import { Dock } from './Dock';
 import { Launcher } from './Launcher';
 import { MOVE_HINT, RESIZE_HINT, keyAction, type Mode } from './keymap';
@@ -50,6 +51,11 @@ export interface ShellProps {
    * the top window. At page load it is false, so the desk never takes focus by itself.
    */
   takeFocus?: boolean;
+  /**
+   * The desk stays mounted while the plain view shows. main.tsx calls the listener each time
+   * the desk is on screen again. Gives a function that stops listening.
+   */
+  onShow?: (listener: ShowListener) => () => void;
 }
 
 /** localStorage key for the desk theme. */
@@ -58,30 +64,47 @@ export const THEME_KEY = 'os-theme';
 /** A focus request for "whichever window is on top after the next render". */
 const TOP = '\u0000top';
 
-/** The file the Listing shows when it is opened from the dock with nothing to show. */
-const LISTING_START = 'tearsheet.txt';
+/** Said when copying the address fails. */
+export const COPY_FAILED = 'Copy failed. Select the address in the Contact window.';
 
-function readStorage(key: string): string | null {
+type Store = 'localStorage' | 'sessionStorage';
+
+/** Theme and view live in localStorage. The layout lives in sessionStorage: one tab, one visit. */
+function readStorage(key: string, store: Store = 'localStorage'): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return window[store].getItem(key);
   } catch {
     // Storage can be blocked. Carry on without it.
     return null;
   }
 }
 
-function writeStorage(key: string, value: string): void {
+function writeStorage(key: string, value: string, store: Store = 'localStorage'): void {
   try {
-    window.localStorage.setItem(key, value);
+    window[store].setItem(key, value);
   } catch {
     // Nothing to do. The value lasts for this page load only.
   }
 }
 
+function removeStorage(key: string, store: Store): void {
+  try {
+    window[store].removeItem(key);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+/** True while the desk is the view on screen. The plain view leaves the desk mounted. */
+function deskShowing(): boolean {
+  return document.documentElement.dataset.view === 'os';
+}
+
 /** The saved layout or the default one, then the app named in the address on top. */
 function initialState(): WmState {
   const viewport = estimateWorkspace({ width: window.innerWidth, height: window.innerHeight });
-  const base = restoreLayout(readStorage(LAYOUT_KEY), viewport) ?? defaultLayout(viewport);
+  const base =
+    restoreLayout(readStorage(LAYOUT_KEY, 'sessionStorage'), viewport) ?? defaultLayout(viewport);
   const link = parseDeepLink(window.location.hash);
   return link ? wmReducer(base, { type: 'open', appId: link.appId, args: link.args }) : base;
 }
@@ -112,7 +135,7 @@ interface ModeState {
   origin: { rect: Rect; snap: Snap };
 }
 
-export function Shell({ setView, takeFocus = false }: ShellProps) {
+export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
   const [state, dispatch] = useReducer(wmReducer, undefined, initialState);
   const [modeState, setModeState] = useState<ModeState | null>(null);
   const [theme, setTheme] = useState<Theme>(() =>
@@ -131,8 +154,11 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
   const focusRequest = useRef<string | null>(takeFocus ? TOP : null);
   const [, render] = useReducer((count: number) => count + 1, 0);
   const booted = useRef(false);
-  // The layout is saved only after the visitor changes it.
+  // The layout is saved only after the visitor changes it, and not just after a reset.
   const loadedWindows = useRef(state.windows);
+  const skipSave = useRef(false);
+  /** A window the visitor opened. When it is on top after the render, history gets an entry. */
+  const pushFor = useRef<string | null>(null);
 
   // Event handlers read the newest state through these refs.
   const stateRef = useRef(state);
@@ -154,12 +180,22 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     render();
   }, []);
 
-  const openApp = useCallback(
+  /** Open a window without a history entry: for deep links and Back. */
+  const showApp = useCallback(
     (appId: AppId, args?: AppArgs) => {
       dispatch({ type: 'open', appId, args });
       requestFocus(appId);
     },
     [requestFocus],
+  );
+
+  /** Open a window the visitor asked for. Back then returns to the window before it. */
+  const openApp = useCallback(
+    (appId: AppId, args?: AppArgs) => {
+      pushFor.current = appId;
+      showApp(appId, args);
+    },
+    [showApp],
   );
 
   const focusWindow = useCallback(
@@ -197,6 +233,20 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     setTheme(next);
     writeStorage(THEME_KEY, next);
   }, []);
+
+  /** Close every window and show the Summary at its start. */
+  const resetDesk = useCallback(() => {
+    dispatch({ type: 'reset' });
+    setModeState(null);
+    removeStorage(LAYOUT_KEY, 'sessionStorage');
+    skipSave.current = true;
+    announce(RESET_MESSAGE);
+    requestFocus(TOP);
+  }, [announce, requestFocus]);
+
+  const copy = useCallback(() => {
+    void copyAddress().then((ok) => announce(ok ? 'Address copied.' : COPY_FAILED));
+  }, [announce]);
 
   /** Start a keyboard mode on a window, or end it when it is already on. */
   const toggleMode = useCallback(
@@ -254,12 +304,18 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
         case 'help':
           setHelpOpen(true);
           break;
+        case 'reset':
+          resetDesk();
+          break;
+        case 'copy':
+          copy();
+          break;
         default:
           break;
       }
       return { message, effect: effect?.type };
     },
-    [openApp, focusWindow, closeWindow, changeTheme, setView],
+    [openApp, focusWindow, closeWindow, changeTheme, setView, resetDesk, copy],
   );
 
   const openLauncher = useCallback(() => {
@@ -283,12 +339,15 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
   const runFromLauncher = useCallback(
     (text: string): string => {
       const { message, effect } = execute(text);
-      announce(message);
+      // Reset and copy announce their own outcome.
+      if (effect !== 'reset' && effect !== 'copy') {
+        announce(message);
+      }
       if (effect) {
         setLauncherOpen(false);
         launcherReturn.current = null;
         // Opening and focusing ask for focus themselves. The shortcut list takes its own.
-        if (effect !== 'open' && effect !== 'focus' && effect !== 'help' && effect !== 'plain') {
+        if (!['open', 'focus', 'help', 'plain', 'reset'].includes(effect)) {
           requestFocus(TOP);
         }
       }
@@ -297,23 +356,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     [execute, announce, requestFocus],
   );
 
-  /** A dock tile. The Listing needs something to show, so it starts on the tear sheet file. */
-  const openFromDock = useCallback(
-    (appId: AppId) => {
-      const isOpen = findWindow(stateRef.current, appId) !== undefined;
-      if (appId === LISTING_APP && !isOpen) {
-        openApp(appId, { path: LISTING_START });
-      } else {
-        openApp(appId);
-      }
-    },
-    [openApp],
-  );
-
-  const openNode = useCallback(
-    (node: DeskNode) => openApp(appForNode(node), { path: node.path }),
-    [openApp],
-  );
+  const openFromDock = useCallback((appId: AppId) => openApp(appId), [openApp]);
 
   // Windows that are on screen at load do not fade in. Later ones may.
   useEffect(() => {
@@ -355,30 +398,58 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Save the layout whenever a window changes.
+  // Save the layout for this tab whenever a window changes. A reset saves nothing.
   useEffect(() => {
+    if (skipSave.current) {
+      skipSave.current = false;
+      loadedWindows.current = state.windows;
+      return;
+    }
     if (state.windows !== loadedWindows.current) {
-      writeStorage(LAYOUT_KEY, serialiseLayout(stateRef.current));
+      writeStorage(LAYOUT_KEY, serialiseLayout(stateRef.current), 'sessionStorage');
     }
   }, [state.windows]);
 
   // The address names the focused app, so a copied link opens the same window.
+  // A window the visitor opened adds a history entry. Focus changes and closes replace it.
+  // It runs after every render, so it also runs when the desk is shown again.
   const top = topWindow(state);
   const hash = top ? formatDeepLink(top.appId, top.args) : '';
   useEffect(() => {
-    if (window.location.hash === hash) {
+    const wanted = pushFor.current;
+    pushFor.current = null;
+    // While the plain view shows, the address belongs to it.
+    if (!deskShowing() || window.location.hash === hash) {
       return;
     }
     const url = hash || window.location.pathname + window.location.search;
-    window.history.replaceState(window.history.state, '', url);
-  }, [hash]);
+    if (wanted !== null && wanted === top?.id) {
+      window.history.pushState(window.history.state, '', url);
+    } else {
+      window.history.replaceState(window.history.state, '', url);
+    }
+  });
+
+  // The desk is on screen again after the plain view. A render writes its address.
+  useEffect(() => {
+    if (!onShow) {
+      return;
+    }
+    return onShow((focus) => {
+      if (focus) {
+        requestFocus(TOP);
+      } else {
+        render();
+      }
+    });
+  }, [onShow, requestFocus]);
 
   // Follow links to "#/app/<id>" and commands sent by apps.
   useEffect(() => {
     const onHashChange = () => {
       const link = parseDeepLink(window.location.hash);
       if (link) {
-        openApp(link.appId, link.args);
+        showApp(link.appId, link.args);
       }
     };
     const onCommand = (event: Event) => {
@@ -393,7 +464,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener(COMMAND_EVENT, onCommand);
     };
-  }, [openApp, execute]);
+  }, [showApp, execute]);
 
   // A keyboard mode ends when focus leaves its button. Tab is never held back.
   useEffect(() => {
@@ -416,6 +487,10 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
   // AltGr never match a chord, so they pass through.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // The plain view keeps the desk mounted. Its keys are not the desk's.
+      if (!deskShowing()) {
+        return;
+      }
       const current = modeRef.current;
       const action = event.defaultPrevented ? null : keyAction(event, current?.mode ?? null);
       if (!action) {
@@ -465,9 +540,11 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
             dispatch({ type: 'setGeometry', id: current.id, ...current.origin });
           }
           setModeState(null);
+          announce('Move cancelled.');
           break;
         case 'drop':
           setModeState(null);
+          announce('Window placed.');
           break;
         default:
           break;
@@ -477,7 +554,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [closeWindow, toggleMode, requestFocus, openLauncher]);
+  }, [closeWindow, toggleMode, requestFocus, openLauncher, announce]);
 
   const closeHelp = useCallback(() => {
     setHelpOpen(false);
@@ -491,16 +568,17 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
       <StatusBar
         reducedMotion={reducedMotion}
         theme={theme}
-        activeTitle={top?.title ?? ''}
         onTheme={changeTheme}
+        onReset={resetDesk}
         onPlain={() => setView('plain')}
+        onContact={() => openApp('contact')}
         onHelp={() => setHelpOpen((open) => !open)}
         helpOpen={helpOpen}
         helpButton={helpButton}
       />
 
       <main className="os-desk" ref={desk} aria-label="Desk">
-        <DesktopIcons onOpen={openNode} />
+        <DesktopIcons onOpen={openApp} />
         {state.windows.map((win) => (
           <Window
             key={win.id}
@@ -516,7 +594,12 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
           />
         ))}
         {state.windows.length === 0 ? (
-          <p className="os-desk__empty">No open windows. Pick an app from the dock below.</p>
+          <div className="os-desk__empty">
+            <p>No open windows. Open a section from the dock below, or reset the desk.</p>
+            <button type="button" className="btn" onClick={resetDesk}>
+              Reset desk
+            </button>
+          </div>
         ) : null}
       </main>
 

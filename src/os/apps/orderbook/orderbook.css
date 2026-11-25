@@ -1,5 +1,5 @@
 /*
- * Market Maker window. DOM only, no canvas.
+ * Market maker window. DOM only, no canvas.
  * Colour, type and space come from tokens.css. The shell pads the window body.
  * Up and down never rely on colour: the markup adds arrows, signs and the letters B and A.
  * The only motion is the fat-finger flash, and only when the visitor allows motion.

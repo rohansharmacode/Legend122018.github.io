@@ -1,4 +1,4 @@
-/* Cabinet. Tokens only. Mono throughout, 14px or larger. */
+/* Files. Tokens only. Mono throughout, 14px or larger. */
 
 .files-app {
   display: flex;
@@ -76,14 +76,35 @@
   color: var(--muted);
 }
 
+/* A file's note follows its name: what the file is about. */
+.files-row__note--file {
+  min-width: 0;
+  margin-left: var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-row__name {
+  flex: none;
+}
+
+/*
+ * Pinned to the bottom of the window, so Open is always on show. The window body has
+ * 16px of padding: the bar covers it, so no row shows through below.
+ */
 .files-status {
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   min-height: 44px;
-  padding-top: var(--space-2);
+  margin-bottom: calc(-1 * var(--space-4));
+  padding: var(--space-2) 0 var(--space-4);
+  background: var(--surface);
   border-top: 1px solid var(--border);
 }
 

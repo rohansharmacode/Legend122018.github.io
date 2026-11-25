@@ -18,7 +18,7 @@ function key(code: string, extra: Partial<KeyInput> = {}): KeyInput {
 const alt = { altKey: true };
 
 describe('chords', () => {
-  it('opens the launcher with Ctrl+K or Cmd+K', () => {
+  it('opens the Menu with Ctrl+K or Cmd+K', () => {
     expect(keyAction(key('KeyK', { ctrlKey: true }), null)).toEqual({ type: 'launcher' });
     expect(keyAction(key('KeyK', { metaKey: true }), null)).toEqual({ type: 'launcher' });
     expect(keyAction(key('KeyK'), null)).toBeNull();
@@ -92,7 +92,7 @@ describe('resize mode', () => {
 describe('shortcut list', () => {
   it('names every action in the keyboard map', () => {
     const actions = SHORTCUTS.map((shortcut) => shortcut.action).join(' | ');
-    for (const word of ['launcher', 'Next', 'Previous', 'Close', 'Move', 'Snap', 'Resize', 'plain']) {
+    for (const word of ['Menu', 'Next', 'Previous', 'Close', 'Move', 'Snap', 'Resize', 'plain']) {
       expect(actions).toContain(word);
     }
   });

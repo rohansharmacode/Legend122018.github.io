@@ -98,6 +98,17 @@
   margin: 0;
 }
 
+/* A help row: a 16 character command cell after a 2 character indent, then the text. */
+.terminal-line--cells {
+  display: grid;
+  grid-template-columns: 16ch minmax(0, 1fr);
+  padding-left: 2ch;
+}
+
+.terminal-line--cells .terminal-cell {
+  white-space: pre-wrap;
+}
+
 /* The typed line. It also starts with ">" so it does not rely on colour. */
 .terminal-line--echo {
   color: var(--accent);

@@ -1,5 +1,5 @@
 /*
- * Tape: the competition results, newest first, as a real table.
+ * Competitions: the competition results, newest first, as a real table.
  * Rank and field are shown as given. The table is not sortable.
  * Up and Down move between rows. Enter, Space or a click toggles the detail line of a row.
  * Below the table: the earlier record.

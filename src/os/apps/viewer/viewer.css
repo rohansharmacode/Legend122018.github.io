@@ -1,4 +1,4 @@
-/* Listing. Tokens only. Prose is sans, labels and figures are mono. */
+/* Reader. Tokens only. Prose is sans, labels and figures are mono. */
 
 .viewer-app {
   display: grid;
@@ -57,8 +57,12 @@
   font-family: var(--font-mono);
 }
 
+/* The overview is prose: 16px, open spacing, short lines. */
 .viewer-fields dd {
   max-width: 68ch;
+  font-size: var(--text-md);
+  letter-spacing: 0.01em;
+  line-height: 1.55;
 }
 
 .viewer-figures {

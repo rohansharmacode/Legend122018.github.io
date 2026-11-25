@@ -11,7 +11,7 @@ describe('poster', () => {
   it('opens on the facts, the honesty label and one button, with no model yet', () => {
     renderApp(OrderBookApp);
     expect(project).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Market Maker' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Market maker' })).toBeInTheDocument();
     expect(screen.getByText(HONESTY)).toBeInTheDocument();
     expect(screen.getByText(project?.summary ?? '', { exact: false })).toBeInTheDocument();
     expect(screen.getByText(`Built with ${project?.builtWith.join(', ')}.`)).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe('poster', () => {
     expect(link).toHaveAttribute('href', project?.link);
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Listing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Project details' }));
     expect(os.openApp).toHaveBeenCalledWith('viewer', { id: 'market-making-simulator' });
   });
 });

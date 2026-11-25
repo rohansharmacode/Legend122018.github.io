@@ -63,9 +63,9 @@ export async function seriousViolations(page: Page): Promise<string[]> {
 export async function openDesk(page: Page, path = '/'): Promise<void> {
   await page.goto(path);
   await expect(page.locator('html')).toHaveAttribute('data-view', 'os');
-  await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Summary', exact: true })).toBeVisible();
   await expect(
-    page.getByRole('dialog', { name: 'Tear Sheet', exact: true }).getByRole('heading', { level: 3 }).first(),
+    page.getByRole('dialog', { name: 'Summary', exact: true }).getByRole('heading', { level: 3 }).first(),
   ).toBeVisible();
 }
 
@@ -74,19 +74,19 @@ export function dock(page: Page): Locator {
   return page.getByRole('toolbar', { name: 'Dock' });
 }
 
-/** The dock tile of an app, by its title, for example "Market Maker". */
+/** The dock tile of an app, by its title, for example "Market maker". */
 export function dockTile(page: Page, title: string): Locator {
   return dock(page).getByRole('button', { name: new RegExp(`^${title}, `) });
 }
 
-/** Open the launcher from its dock tile, if it is closed, and give its command line. */
+/** Open the Menu from its dock tile, if it is closed, and give its input. */
 export async function openLauncher(page: Page): Promise<Locator> {
-  const launcher = page.getByRole('dialog', { name: 'Launcher', exact: true });
-  if ((await launcher.count()) === 0) {
-    await dock(page).getByRole('button', { name: 'Launcher', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu', exact: true });
+  if ((await menu.count()) === 0) {
+    await dock(page).getByRole('button', { name: 'Menu', exact: true }).click();
   }
-  await expect(launcher).toBeVisible();
-  return launcher.getByRole('textbox', { name: 'Command line' });
+  await expect(menu).toBeVisible();
+  return menu.getByRole('textbox', { name: 'Type a word' });
 }
 
 /** Place and size of an element, in whole CSS pixels. */

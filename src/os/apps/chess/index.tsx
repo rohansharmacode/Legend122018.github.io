@@ -95,7 +95,7 @@ export default function ChessApp({ os }: AppProps) {
           </p>
           <div className="chess-real-links">
             <button type="button" className="btn" onClick={() => os.openApp('viewer', { sym: 'CHESS' })}>
-              Listing
+              Project details
             </button>
             {project.link && (
               <a className="btn" href={project.link} target="_blank" rel="noopener noreferrer">

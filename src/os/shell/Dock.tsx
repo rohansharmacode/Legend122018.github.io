@@ -1,31 +1,26 @@
 /*
- * The dock: the launcher tile and one pixel icon button for each app.
+ * The dock: the Menu tile and one labelled tile for each app in dockOrder.ts.
+ * Every tile shows its name under the icon at all times. No hover is needed.
  * It is a toolbar and one Tab stop. Left, Right, Home and End move inside it.
  * A bar under a tile marks a running app. It is wider on the focused one.
- * The label of a tile shows on hover and on keyboard focus. Esc hides it.
  */
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { getApp } from '../registry';
 import type { AppId } from '../types';
+import { DOCK_APPS, DOCK_GROUPS } from './dockOrder';
 import { AppIcon } from './icons';
 import { rovingIndex } from './roving';
 import type { Win } from './wm';
 
-/** Dock order, in groups. A rule is drawn between groups. Every app is here once. */
-export const DOCK_GROUPS: readonly (readonly AppId[])[] = [
-  ['home', 'terminal', 'files', 'viewer'],
-  ['results', 'orderbook', 'chess', 'orbit'],
-  ['contact'],
-];
+export { DOCK_GROUPS };
 
-const DOCK_APPS: readonly AppId[] = DOCK_GROUPS.flat();
 /** The first app of each group. A rule comes before it. */
 const GROUP_STARTS = new Set(DOCK_GROUPS.map((group) => group[0]));
 
-export const LAUNCHER_NAME = 'Launcher';
-export const LAUNCHER_WORD = 'GO';
+export const MENU_NAME = 'Menu';
+export const MENU_WORD = 'GO';
 
-/** The accessible name of a dock tile, for example "Market Maker, MM, running". */
+/** The accessible name of a dock tile, for example "Summary, TS, running". */
 export function dockLabel(title: string, mnemonic: string, running: boolean): string {
   return running ? `${title}, ${mnemonic}, running` : `${title}, ${mnemonic}`;
 }
@@ -42,17 +37,12 @@ export interface DockProps {
 
 export function Dock(props: DockProps) {
   const { windows, focusedId, launcherOpen, launcherButton, onLauncher, onOpen } = props;
-  // Index of the tile that holds the Tab stop. 0 is the launcher tile.
+  // Index of the tile that holds the Tab stop. 0 is the Menu tile.
   const [stop, setStop] = useState(0);
-  const [tipsHidden, setTipsHidden] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) {
-      return;
-    }
-    if (event.key === 'Escape') {
-      setTipsHidden(true);
       return;
     }
     const next = rovingIndex(event.key, stop, DOCK_APPS.length + 1, 'horizontal');
@@ -64,8 +54,6 @@ export function Dock(props: DockProps) {
     bar.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
   };
 
-  const showTips = () => setTipsHidden(false);
-
   return (
     <div
       ref={bar}
@@ -73,28 +61,23 @@ export function Dock(props: DockProps) {
       role="toolbar"
       aria-label="Dock"
       aria-orientation="horizontal"
-      data-tips={tipsHidden ? 'off' : 'on'}
       onKeyDown={onKeyDown}
-      onPointerLeave={showTips}
     >
       <button
         ref={launcherButton}
         type="button"
         className="os-dock__tile os-dock__tile--go"
         tabIndex={stop === 0 ? 0 : -1}
-        aria-label={LAUNCHER_NAME}
+        aria-label={MENU_NAME}
+        aria-keyshortcuts="Control+K"
         aria-expanded={launcherOpen}
-        onFocus={() => {
-          setStop(0);
-          showTips();
-        }}
+        onFocus={() => setStop(0)}
         onClick={onLauncher}
       >
-        <span aria-hidden="true">{LAUNCHER_WORD}</span>
-        <span className="os-dock__tip" aria-hidden="true">
-          {LAUNCHER_NAME}
-          <span className="os-dock__code">{LAUNCHER_WORD}</span>
+        <span className="os-dock__go" aria-hidden="true">
+          {MENU_WORD}
         </span>
+        <span className="os-dock__label">{MENU_NAME}</span>
       </button>
       {DOCK_APPS.map((id, index) => {
         const app = getApp(id);
@@ -111,18 +94,12 @@ export function Dock(props: DockProps) {
               data-app={id}
               data-running={running}
               data-focused={focused}
-              onFocus={() => {
-                setStop(index + 1);
-                showTips();
-              }}
+              onFocus={() => setStop(index + 1)}
               onClick={() => onOpen(id)}
             >
               <AppIcon id={id} size={32} />
+              <span className="os-dock__label">{app.title}</span>
               {running ? <span className="os-dock__run" /> : null}
-              <span className="os-dock__tip" aria-hidden="true">
-                {app.title}
-                <span className="os-dock__code">{app.mnemonic}</span>
-              </span>
             </button>
           </span>
         );

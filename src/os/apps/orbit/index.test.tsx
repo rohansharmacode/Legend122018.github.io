@@ -43,7 +43,7 @@ describe('Orbit app', () => {
       expect(items[index]?.textContent).toBe(line);
     });
 
-    const link = screen.getByRole('link', { name: /open orbit site/i });
+    const link = screen.getByRole('link', { name: /orbit website/i });
     const list = container.querySelector('ol');
     expect(list).not.toBeNull();
     expect(
@@ -62,11 +62,11 @@ describe('Orbit app', () => {
 
   it('links to the Orbit site from the content model, in a new tab', () => {
     renderApp(OrbitApp);
-    const link = screen.getByRole('link', { name: /open orbit site/i });
+    const link = screen.getByRole('link', { name: /orbit website/i });
     expect(link).toHaveAttribute('href', getProject('orbit')?.link);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
-    expect(link).toHaveAccessibleName('Open Orbit site (opens in a new tab)');
+    expect(link).toHaveAccessibleName('Orbit website (opens in a new tab)');
   });
 
   it('has one state: no buttons, tabs or inputs', () => {

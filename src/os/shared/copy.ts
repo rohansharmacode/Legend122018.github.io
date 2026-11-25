@@ -11,12 +11,16 @@ import {
   type EducationEntry,
   type SiteLink,
 } from '../../content/site';
+import { getApp } from '../registry';
 
-/** Our names for the three demo apps, as used on "Open ..." buttons. */
-export const DEMO_NAMES: Record<DemoAppId, string> = {
-  orderbook: 'Market Maker',
-  chess: 'Chess',
-  orbit: 'Orbit',
+/**
+ * Labels of the buttons that open the three demo apps. Each starts with the app's name from
+ * the registry and says what the window holds: "Market maker demo", "Chess demo", "Orbit sketch".
+ */
+export const DEMO_LABELS: Readonly<Record<DemoAppId, string>> = {
+  orderbook: `${getApp('orderbook').title} demo`,
+  chess: `${getApp('chess').title} demo`,
+  orbit: `${getApp('orbit').title} sketch`,
 };
 
 /**
@@ -99,7 +103,7 @@ export function currentLines(): string[] {
   return lines;
 }
 
-/** The same work in one short line, for the tear sheet. */
+/** The same work in one short line, for the Summary. */
 export function currentShort(): string {
   const parts = competitions
     .filter((competition) => competition.inProgress)

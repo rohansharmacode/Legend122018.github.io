@@ -13,7 +13,8 @@
   --chess-white: var(--text);
   --chess-black: var(--bg);
   --chess-light: var(--border);
-  --chess-dark: var(--surface-2);
+  /* Dark enough to read as dark, light enough that a black piece on it stays clear: #566178. */
+  --chess-dark: color-mix(in srgb, var(--border) 68%, var(--surface-2));
 
   container-type: inline-size;
   display: flex;
@@ -31,7 +32,7 @@
     --chess-white: light-dark(var(--bg), var(--text));
     --chess-black: light-dark(var(--text), var(--bg));
     --chess-light: light-dark(var(--surface-2), var(--border));
-    --chess-dark: light-dark(var(--border), var(--surface-2));
+    --chess-dark: light-dark(var(--border), color-mix(in srgb, var(--border) 68%, var(--surface-2)));
   }
 }
 

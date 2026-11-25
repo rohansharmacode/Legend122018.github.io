@@ -2,24 +2,26 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { links, tickerItems } from '../../content/site';
+import { headlineResults, tickerItems } from '../../content/site';
 import {
-  SESSION_NOTE,
   StatusBar,
   boardCells,
   formatLondonTime,
-  formatTick,
-  isSessionOpen,
+  tickerOnly,
   type StatusBarProps,
 } from './StatusBar';
+
+/** The ticker leaves out what the Summary tiles already show. */
+const ITEMS = tickerOnly();
 
 function renderBar(overrides: Partial<StatusBarProps> = {}) {
   const props: StatusBarProps = {
     reducedMotion: true,
     theme: 'desk',
-    activeTitle: 'Tear Sheet',
     onTheme: vi.fn(),
+    onReset: vi.fn(),
     onPlain: vi.fn(),
+    onContact: vi.fn(),
     onHelp: vi.fn(),
     helpOpen: false,
     helpButton: createRef<HTMLButtonElement>(),
@@ -44,36 +46,12 @@ describe('formatLondonTime', () => {
   });
 });
 
-describe('isSessionOpen', () => {
-  it('is open from 08:00 until 16:30 London time on a weekday', () => {
-    // Wednesday 25 November 2026. London is on GMT.
-    expect(isSessionOpen(new Date('2026-11-25T07:59:00Z'))).toBe(false);
-    expect(isSessionOpen(new Date('2026-11-25T08:00:00Z'))).toBe(true);
-    expect(isSessionOpen(new Date('2026-11-25T16:29:00Z'))).toBe(true);
-    expect(isSessionOpen(new Date('2026-11-25T16:30:00Z'))).toBe(false);
-  });
-
-  it('follows London summer time', () => {
-    // Wednesday 1 July 2026. London is one hour ahead of UTC.
-    expect(isSessionOpen(new Date('2026-07-01T07:00:00Z'))).toBe(true);
-    expect(isSessionOpen(new Date('2026-07-01T06:59:00Z'))).toBe(false);
-    expect(isSessionOpen(new Date('2026-07-01T15:30:00Z'))).toBe(false);
-  });
-
-  it('is closed at the weekend', () => {
-    expect(isSessionOpen(new Date('2026-11-28T10:00:00Z'))).toBe(false);
-    expect(isSessionOpen(new Date('2026-11-29T10:00:00Z'))).toBe(false);
-    // Friday is a trading day, and late on Sunday in UTC is not yet Monday in London.
-    expect(isSessionOpen(new Date('2026-11-27T10:00:00Z'))).toBe(true);
-    expect(isSessionOpen(new Date('2026-11-29T23:30:00Z'))).toBe(false);
-  });
-});
-
-describe('formatTick', () => {
-  it('gives the mean interval to one decimal place, and nothing for no frames', () => {
-    expect(formatTick([16.6, 16.8, 16.7])).toBe('16.7');
-    expect(formatTick([8])).toBe('8.0');
-    expect(formatTick([])).toBe('');
+describe('tickerOnly', () => {
+  it('leaves out every item that a Summary tile already shows', () => {
+    const tiles = new Set(headlineResults.map((result) => result.sentence));
+    expect(ITEMS.length).toBe(tickerItems.length - headlineResults.length);
+    expect(ITEMS.some((item) => tiles.has(item.detail))).toBe(false);
+    expect(ITEMS).toEqual(tickerItems.filter((item) => !tiles.has(item.detail)));
   });
 });
 
@@ -91,47 +69,47 @@ describe('boardCells', () => {
   });
 });
 
-describe('board', () => {
-  it('is a still row with a Next button when motion is reduced', async () => {
+describe('ticker', () => {
+  it('is a still row with a Next result button when motion is reduced', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { container } = renderBar({ reducedMotion: true });
-    const first = tickerItems.slice(0, 2).map((item) => item.label);
+    const first = ITEMS.slice(0, 2).map((item) => item.label);
     expect(shownLabels(container)).toEqual(first);
-    expect(screen.queryByRole('button', { name: 'Pause board' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause ticker' })).not.toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(20_000);
     });
     expect(shownLabels(container)).toEqual(first);
 
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    expect(shownLabels(container)).toEqual(tickerItems.slice(1, 3).map((item) => item.label));
+    await user.click(screen.getByRole('button', { name: 'Next result' }));
+    expect(shownLabels(container)).toEqual(ITEMS.slice(1, 3).map((item) => item.label));
   });
 
   it('steps every four seconds when motion is allowed, and can be paused', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { container } = renderBar({ reducedMotion: false });
-    // While the board runs by itself there is no "Next" button.
-    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+    // While the ticker runs by itself there is no "Next result" button.
+    expect(screen.queryByRole('button', { name: 'Next result' })).not.toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(4000);
     });
-    expect(shownLabels(container)[0]).toBe(tickerItems[1]?.label);
+    expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
 
-    await user.click(screen.getByRole('button', { name: 'Pause board' }));
+    await user.click(screen.getByRole('button', { name: 'Pause ticker' }));
     act(() => {
       vi.advanceTimersByTime(12_000);
     });
-    expect(shownLabels(container)[0]).toBe(tickerItems[1]?.label);
-    expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument();
+    expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
+    expect(screen.getByRole('button', { name: 'Next result' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Run board' }));
+    await user.click(screen.getByRole('button', { name: 'Play ticker' }));
     act(() => {
       vi.advanceTimersByTime(4000);
     });
-    expect(shownLabels(container)[0]).toBe(tickerItems[2]?.label);
+    expect(shownLabels(container)[0]).toBe(ITEMS[2]?.label);
   });
 
   it('hides the moving row from screen readers and gives them a plain list instead', () => {
@@ -139,7 +117,7 @@ describe('board', () => {
     expect(container.querySelector('.os-board__cells')).toHaveAttribute('aria-hidden', 'true');
     const list = screen.getByRole('list', { name: 'Results' });
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(
-      tickerItems.map((item) => item.detail),
+      ITEMS.map((item) => item.detail),
     );
     // No live region here: the list is read once, not on every step.
     expect(container.querySelector('[aria-live]')).toBeNull();
@@ -148,41 +126,17 @@ describe('board', () => {
 });
 
 describe('status bar controls', () => {
-  it('shows the desk name, a London clock and the email link from the content model', () => {
+  it('shows the desk name and a London clock', () => {
     renderBar();
     expect(screen.getByRole('heading', { level: 1, name: 'RS DESK' })).toBeInTheDocument();
     expect(screen.getByText('LON')).toBeInTheDocument();
     expect(screen.getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
-    const email = links.find((link) => link.id === 'email');
-    expect(screen.getByRole('link', { name: 'Email' })).toHaveAttribute('href', email?.href);
   });
 
-  it('names the focused window, or says that there is none', () => {
-    const { rerender, props } = renderBar({ activeTitle: 'Market Maker' });
-    expect(screen.getByText('Market Maker').closest('p')).toHaveTextContent(
-      '> Focused window: Market Maker',
-    );
-    rerender(<StatusBar {...props} activeTitle="" />);
-    expect(screen.getByText('No window')).toBeInTheDocument();
-  });
-
-  it('shows the London session from the clock, with the note about bank holidays', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
-    const open = renderBar();
-    const session = screen.getByText('SESSION OPEN');
-    expect(session).toHaveAttribute('data-open', 'true');
-    expect(session).toHaveAttribute('title', SESSION_NOTE);
-    expect(session).toHaveTextContent(SESSION_NOTE);
-    open.unmount();
-    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
-    renderBar();
-    expect(screen.getByText('SESSION CLOSED')).toHaveAttribute('data-open', 'false');
-  });
-
-  it('leaves the tick readout out when motion is reduced', () => {
-    renderBar({ reducedMotion: true });
-    expect(screen.queryByText(/^TICK/)).not.toBeInTheDocument();
+  it('has no focused-window, session or frame-time readout, and no email link', () => {
+    renderBar({ reducedMotion: false });
+    expect(screen.queryByText(/SESSION|TICK|Focused window/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('has no sound or scan line switch', () => {
@@ -190,15 +144,33 @@ describe('status bar controls', () => {
     expect(screen.queryByText(/SND|CRT/)).not.toBeInTheDocument();
   });
 
-  it('reports the theme, plain view and shortcut buttons', async () => {
+  it('puts the buttons in the order of the spec', () => {
+    renderBar({ reducedMotion: false });
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Pause ticker',
+      'Reset desk',
+      'Dark',
+      'Light',
+      'Plain view',
+      'Contact',
+      'Help',
+    ]);
+  });
+
+  it('reports reset, theme, plain view, contact and help', async () => {
     const user = userEvent.setup();
     const { props } = renderBar({ theme: 'paper' });
-    expect(screen.getByRole('button', { name: 'Paper' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Desk' }));
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Dark' }));
     expect(props.onTheme).toHaveBeenCalledWith('desk');
+    await user.click(screen.getByRole('button', { name: 'Reset desk' }));
+    expect(props.onReset).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Plain view' }));
     expect(props.onPlain).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Contact' }));
+    expect(props.onContact).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Help' }));
     expect(props.onHelp).toHaveBeenCalledTimes(1);
   });
 });
