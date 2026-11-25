@@ -1,0 +1,274 @@
+---
+/*
+ * PLAIN VIEW. This page is the site: every content group as static, semantic HTML.
+ * It reads everything from src/content/site.ts. Do not type facts here.
+ * It works with JavaScript off. boot.ts (at the end) adds the OS view on top.
+ *
+ * STUB: the plain view coder refines the layout. Keep these ids:
+ * #plain-root, #os-root, #desktop-view and the section ids used by the nav.
+ */
+import Base from '../layouts/Base.astro';
+import {
+  awards,
+  communities,
+  competitions,
+  education,
+  experience,
+  featuredProjects,
+  headlineResults,
+  identity,
+  interests,
+  links,
+  otherProjects,
+  skills,
+} from '../content/site';
+
+const sections = [
+  { id: 'projects', label: 'Projects' },
+  { id: 'competitions', label: 'Competitions' },
+  { id: 'experience', label: 'Experience' },
+  { id: 'education', label: 'Education' },
+  { id: 'about', label: 'About' },
+  { id: 'contact', label: 'Contact' },
+];
+
+const projectGroups = [
+  { id: 'featured-projects', title: 'Featured', items: featuredProjects() },
+  { id: 'more-projects', title: 'More projects', items: otherProjects() },
+];
+const emailLink = links.find((link) => link.id === 'email');
+---
+
+<Base>
+  <div id="plain-root">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="plain">
+      <header class="plain-header">
+        <p class="plain-header__name">{identity.name}</p>
+        <nav class="plain-nav" aria-label="Sections">
+          <ul>
+            {
+              sections.map((section) => (
+                <li>
+                  <a href={`#${section.id}`}>{section.label}</a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+        <!-- Hidden until boot.ts runs, so it never shows when scripting is off. -->
+        <button type="button" id="desktop-view" class="view-button" hidden>Desktop view</button>
+      </header>
+
+      <main id="main">
+        <section id="home" aria-labelledby="home-title">
+          <h1 id="home-title">{identity.name}</h1>
+          <p class="lede">{identity.headline}</p>
+          <p class="prose">{identity.shortBio}</p>
+          <ul class="results" aria-label="Headline results">
+            {
+              headlineResults.map((result) => (
+                <li>
+                  <span class="results__place">{result.place}</span>
+                  <span>{result.event}</span>
+                </li>
+              ))
+            }
+          </ul>
+          <ul class="link-list" aria-label="Links">
+            {
+              links.map((link) => (
+                <li>
+                  <a href={link.href}>
+                    {link.label}: {link.text}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+
+        <section id="projects" aria-labelledby="projects-title">
+          <h2 id="projects-title">Projects</h2>
+          {
+            projectGroups.map((group) => (
+              <>
+                <h3 id={group.id}>{group.title}</h3>
+                <ul class="cards" aria-labelledby={group.id}>
+                  {group.items.map((project) => (
+                    <li class="card" id={`project-${project.id}`}>
+                      <h4>{project.name}</h4>
+                      <p>{project.summary}</p>
+                      <p>{project.result}</p>
+                      {project.builtWith.length > 0 && (
+                        <ul class="tag-list" aria-label="Built with">
+                          {project.builtWith.map((tool) => (
+                            <li>{tool}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {project.link && (
+                        <p>
+                          <a href={project.link}>Open {project.name}</a>
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ))
+          }
+        </section>
+
+        <section id="competitions" aria-labelledby="competitions-title">
+          <h2 id="competitions-title">Competitions and hackathons</h2>
+          <div class="table-wrap" role="region" aria-labelledby="competitions-title" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Result</th>
+                  <th scope="col">Competition</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">What he did</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  competitions.map((competition) => (
+                    <tr>
+                      <td>{competition.result}</td>
+                      <th scope="row">{competition.name}</th>
+                      <td>{competition.date}</td>
+                      <td>{competition.summary}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="experience" aria-labelledby="experience-title">
+          <h2 id="experience-title">Experience and roles</h2>
+          <div class="table-wrap" role="region" aria-labelledby="experience-title" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Role</th>
+                  <th scope="col">Organisation</th>
+                  <th scope="col">Dates</th>
+                  <th scope="col">What he did</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  experience.map((entry) => (
+                    <tr>
+                      <th scope="row">{entry.role}</th>
+                      <td>{entry.organisation}</td>
+                      <td>{entry.dates ?? ''}</td>
+                      <td>{entry.summary}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+          <h3>Communities</h3>
+          <ul>
+            {
+              communities.map((community) => (
+                <li>{community.role ? `${community.name} (${community.role})` : community.name}</li>
+              ))
+            }
+          </ul>
+        </section>
+
+        <section id="education" aria-labelledby="education-title">
+          <h2 id="education-title">Education</h2>
+          {
+            education.map((entry) => (
+              <article>
+                <h3>{entry.school}</h3>
+                <p>
+                  {entry.course} <span class="muted">({entry.dates})</span>
+                </p>
+                <ul>
+                  {entry.details.map((detail) => (
+                    <li>{detail}</li>
+                  ))}
+                </ul>
+              </article>
+            ))
+          }
+        </section>
+
+        <section id="about" aria-labelledby="about-title">
+          <h2 id="about-title">About</h2>
+          <div class="prose">
+            {identity.longBio.map((paragraph) => <p>{paragraph}</p>)}
+          </div>
+          <h3>Leadership, awards and selections</h3>
+          <dl>
+            {
+              awards.map((award) => (
+                <>
+                  <dt>{award.title}</dt>
+                  <dd>{award.detail}</dd>
+                </>
+              ))
+            }
+          </dl>
+          <h3>Skills</h3>
+          <dl>
+            {
+              skills.map((group) => (
+                <>
+                  <dt>{group.area}</dt>
+                  <dd>{group.skills.join(', ')}</dd>
+                </>
+              ))
+            }
+          </dl>
+          <h3>Interests</h3>
+          <ul>
+            {interests.map((interest) => <li>{interest}</li>)}
+          </ul>
+        </section>
+
+        <section id="contact" aria-labelledby="contact-title">
+          <h2 id="contact-title">Contact</h2>
+          {
+            emailLink && (
+              <p>
+                Email is the best way to get in touch: <a href={emailLink.href}>{emailLink.text}</a>
+              </p>
+            )
+          }
+          <ul class="link-list" aria-label="Contact links">
+            {
+              links.map((link) => (
+                <li>
+                  <a href={link.href}>
+                    {link.label}: {link.text}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+      </main>
+
+      <footer class="plain-footer">
+        <p>{identity.name}. This page works without JavaScript.</p>
+      </footer>
+    </div>
+  </div>
+
+  <!-- The OS view mounts here. Empty and hidden until boot.ts decides to load it. -->
+  <div id="os-root" hidden></div>
+
+  <script>
+    import '../os/boot';
+  </script>
+</Base>

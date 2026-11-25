@@ -1,0 +1,88 @@
+/* Stub shell styles. The shell coder replaces this file. */
+
+.os-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+}
+
+.os-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.os-bar__name {
+  margin: 0;
+  font-size: var(--text-md);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.os-bar__apps {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.os-desk {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.os-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% - var(--space-4));
+  max-height: calc(100% - var(--space-4));
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.os-window:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.os-window__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.os-window__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.os-window__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-4);
+}
+
+.app-stub h2 {
+  margin-top: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}

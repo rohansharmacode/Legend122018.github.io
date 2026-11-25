@@ -1,0 +1,17 @@
+---
+/* Not-found page. GitHub Pages serves dist/404.html for unknown paths. */
+import Base from '../layouts/Base.astro';
+import { identity } from '../content/site';
+---
+
+<Base title={`Page not found | ${identity.name}`} noindex>
+  <div class="plain">
+    <header class="plain-header">
+      <p class="plain-header__name"><a href="/">{identity.name}</a></p>
+    </header>
+    <main>
+      <h1>Page not found</h1>
+      <p class="lede">There is nothing at this address. Everything is on the <a href="/">home page</a>.</p>
+    </main>
+  </div>
+</Base>

@@ -1,0 +1,291 @@
+/*
+ * Plain view styles. STUB: the plain view coder and the design step refine this.
+ * This is the page itself, so it must read well with no JavaScript, on a phone and in print.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 100%;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/* The hidden attribute must win over any display rule below. */
+[hidden] {
+  display: none !important;
+}
+
+/* The OS view covers the page. Stop the page behind it from scrolling. */
+html[data-view='os'] {
+  overflow: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+.skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.plain {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.plain-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.plain-header__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.plain-nav ul,
+.link-list,
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plain-nav a,
+.link-list a {
+  display: inline-block;
+  min-height: 24px;
+}
+
+.view-button {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.plain h1 {
+  margin: var(--space-6) 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: 1.15;
+}
+
+.plain h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+
+.plain h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.plain h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.lede {
+  max-width: 44rem;
+  font-size: var(--text-lg);
+}
+
+.prose {
+  max-width: 44rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results li,
+.card {
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.results__place {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card p {
+  margin: var(--space-2) 0 0;
+}
+
+.tag-list {
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.plain table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.plain th,
+.plain td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plain thead th {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.plain dt {
+  margin-top: var(--space-3);
+  font-weight: 700;
+}
+
+.plain dd {
+  margin: 0;
+}
+
+.plain-footer {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Print: black on white, no controls, links spelt out. */
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #ffffff;
+    --border: #777777;
+    --border-strong: #333333;
+    --text: #000000;
+    --muted: #333333;
+    --accent: #000000;
+    color-scheme: light;
+  }
+
+  html {
+    font-size: 11pt;
+  }
+
+  /* The OS view locks scrolling. Printing needs the whole page. */
+  html[data-view='os'] {
+    overflow: visible;
+  }
+
+  #os-root,
+  .skip-link,
+  .plain-nav,
+  .view-button {
+    display: none !important;
+  }
+
+  #plain-root {
+    display: block !important;
+  }
+
+  .plain {
+    max-width: none;
+    padding: 0;
+  }
+
+  .plain a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.85em;
+    word-break: break-all;
+  }
+
+  .card,
+  .results li,
+  tr {
+    break-inside: avoid;
+  }
+
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+}

@@ -1,0 +1,45 @@
+---
+/*
+ * Shared document shell: head tags and the two base stylesheets.
+ * Pages put their content in the default slot.
+ */
+import { identity, meta } from '../content/site';
+import '../styles/tokens.css';
+import '../styles/plain.css';
+
+interface Props {
+  /** Page title. Defaults to the site title. */
+  title?: string;
+  /** Set to true to keep the page out of search results. */
+  noindex?: boolean;
+}
+
+const { title = meta.title, noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL(meta.ogImage, Astro.site);
+---
+
+<!doctype html>
+<html lang={meta.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={meta.description} />
+    <meta name="author" content={identity.name} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={identity.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={meta.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
