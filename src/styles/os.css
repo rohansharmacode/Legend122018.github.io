@@ -1,22 +1,89 @@
 /*
- * Shared OS primitives. STUB: the design step sets the final look.
- * Loaded only with the OS bundle (src/os/main.tsx imports it).
+ * Shared OS primitives. Loaded only with the OS bundle (src/os/main.tsx imports it).
  * Class names are fixed: .btn, .tabs, .table, .kbd, .field.
+ * Colour, type, space and motion come from tokens.css. Do not hard-code them here.
+ *
+ * Type rules from the design spec:
+ *   Mono     controls, tables, window chrome. 14px or larger, tabular numerals.
+ *   Sans     prose in windows. 14px or larger.
+ *   Display  figures only: capitals and numerals, 20px or larger, never a sentence.
  */
 
+/*
+ * The display face. It lives here, not in tokens.css, so the plain view never loads it.
+ * The range limits it to the space, capitals, numerals and / ~ . % + *
+ * Any other character falls back to the mono face.
+ */
+@font-face {
+  font-family: "Doto Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("@fontsource-variable/doto/files/doto-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0020, U+0025, U+002A-002B, U+002E-0039, U+0041-005A, U+007E;
+}
+
+/* Base for everything inside the OS view. :where keeps these rules easy to override. */
+:where(#os-root) {
+  accent-color: var(--accent);
+}
+
+/* Scrollbars take the theme colours and keep the system width. */
+:where(#os-root),
+:where(#os-root) [data-theme] {
+  scrollbar-color: var(--border) var(--surface);
+}
+
+/*
+ * Focus ring. plain.css sets the same ring for the whole page. It is repeated here so
+ * the OS view does not depend on that. Never remove it.
+ */
+:where(#os-root) :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Inside a container that clips (a scrolling list, a table, a window body) pull the ring in. */
+.focus-inset:focus-visible,
+.focus-inset :focus-visible {
+  outline-offset: -2px;
+}
+
+/*
+ * Reduced-motion base. No motion is the base state: write transitions and animations
+ * only inside @media (prefers-reduced-motion: no-preference), as the last rule here does.
+ * This block is the safety net for anything that slips through.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :where(#os-root) *,
+  :where(#os-root) *::before,
+  :where(#os-root) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Button. Also works on a link. Add .btn--primary for the main action, .btn--icon for a square. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-3);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font: inherit;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -24,13 +91,32 @@
   border-color: var(--border-strong);
 }
 
+.btn:active {
+  background: var(--bg);
+}
+
 .btn[aria-pressed='true'],
 .btn--primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
+  font-weight: 700;
 }
 
+.btn--icon {
+  width: 28px;
+  padding: 0;
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  background: var(--surface);
+  color: var(--muted);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+/* Tabs. Put .tabs on the role="tablist" element. The selected tab is bold and underlined. */
 .tabs {
   display: flex;
   gap: var(--space-1);
@@ -38,68 +124,127 @@
 }
 
 .tabs [role='tab'] {
-  min-height: 24px;
+  min-height: 28px;
+  margin-bottom: -1px;
   padding: var(--space-1) var(--space-3);
   background: none;
   color: var(--muted);
   border: 0;
   border-bottom: 2px solid transparent;
-  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   cursor: pointer;
+}
+
+.tabs [role='tab']:hover {
+  color: var(--text);
 }
 
 .tabs [role='tab'][aria-selected='true'] {
   color: var(--text);
   border-bottom-color: var(--accent);
+  font-weight: 700;
 }
 
+.tabs [role='tab']:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Table. Use .num on cells that hold figures. A selected row carries aria-selected="true". */
 .table {
   width: 100%;
   border-collapse: collapse;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  padding-bottom: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: left;
 }
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--surface-2);
+  font-weight: 400;
   text-align: left;
   vertical-align: top;
 }
 
-.table th {
+.table thead th {
   color: var(--muted);
-  font-weight: 600;
+  border-bottom-color: var(--border);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
+.table .num {
+  text-align: right;
+}
+
+.table tbody tr:hover,
+.table tr[aria-selected='true'] {
+  background: var(--surface-2);
+}
+
+.table tr[aria-selected='true'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Key hint. */
 .kbd {
   display: inline-block;
   min-width: 1.5em;
   padding: 0 var(--space-1);
   background: var(--surface-2);
+  color: var(--text);
   border: 1px solid var(--border);
+  border-bottom-width: 2px;
   border-radius: var(--radius);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  line-height: 1.4;
   text-align: center;
 }
 
+/* Text input, select or textarea. Give it a label, visible or visually hidden. */
 .field {
-  min-height: 24px;
+  min-height: 28px;
   padding: var(--space-1) var(--space-2);
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
-/* One focus ring for every control in the OS view. */
-.os-shell :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
+.field:hover {
+  border-color: var(--border-strong);
+}
+
+.field[aria-invalid='true'] {
+  border-color: var(--down);
+  border-width: 2px;
+}
+
+.field:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  border-style: dashed;
+}
+
+/* Text for screen readers only. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -110,4 +255,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* Hover and press, 120ms. Motion is added only when the visitor has not asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn,
+  .field,
+  .tabs [role='tab'] {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
 }

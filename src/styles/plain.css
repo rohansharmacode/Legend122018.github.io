@@ -1,7 +1,18 @@
 /*
- * Plain view styles. STUB: the plain view coder and the design step refine this.
- * This is the page itself, so it must read well with no JavaScript, on a phone and in print.
+ * Plain view styles. This is the page itself, so it must read well with no JavaScript,
+ * on a phone and in print. This file is linked on every page, with tokens.css.
+ *
+ * Part 1 is the base that both views share: document, type, links and focus.
+ * Part 2 is the plain view layout. STUB: the plain view coder refines it.
+ * Part 3 is print.
+ *
+ * Type rules from the design spec:
+ *   All plain view text is the sans face, 16px or larger, line height 1.55, 68 characters wide.
+ *   The sans face has two weights: 400 and 600. Do not ask for 700.
+ *   The mono face is for figures and short labels. The display face is not used on this page.
  */
+
+/* Part 1: base */
 
 *,
 *::before,
@@ -21,6 +32,7 @@ html {
 
 body {
   margin: 0;
+  font-size: var(--text-md);
 }
 
 /* The hidden attribute must win over any display rule below. */
@@ -33,20 +45,61 @@ html[data-view='os'] {
   overflow: hidden;
 }
 
+h1,
+h2,
+h3,
+h4,
+strong,
+b,
+th,
+dt {
+  font-weight: 600;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-sans);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.9375em;
+}
+
+/* Links keep their underline, so colour is never the only cue. */
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* One focus ring for the whole site. Never remove it. */
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-a {
-  color: var(--accent);
-  text-underline-offset: 0.15em;
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .skip-link {
   position: absolute;
   top: var(--space-2);
   left: var(--space-2);
+  z-index: 1;
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
   color: var(--text);
@@ -59,10 +112,22 @@ a {
   transform: none;
 }
 
+.muted {
+  color: var(--muted);
+}
+
+/* Part 2: plain view layout (stub) */
+
 .plain {
   max-width: 62rem;
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.plain p,
+.lede,
+.prose {
+  max-width: 68ch;
 }
 
 .plain-header {
@@ -77,9 +142,8 @@ a {
 
 .plain-header__name {
   margin: 0;
-  font-family: var(--font-display);
   font-size: var(--text-lg);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .plain-nav ul,
@@ -113,16 +177,14 @@ a {
 
 .plain h1 {
   margin: var(--space-6) 0 var(--space-3);
-  font-family: var(--font-display);
   font-size: var(--text-2xl);
-  line-height: 1.15;
+  line-height: 1.1;
 }
 
 .plain h2 {
   margin: var(--space-6) 0 var(--space-3);
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
-  font-family: var(--font-display);
   font-size: var(--text-xl);
 }
 
@@ -137,16 +199,7 @@ a {
 }
 
 .lede {
-  max-width: 44rem;
   font-size: var(--text-lg);
-}
-
-.prose {
-  max-width: 44rem;
-}
-
-.muted {
-  color: var(--muted);
 }
 
 .results {
@@ -171,6 +224,7 @@ a {
   font-family: var(--font-mono);
   font-size: var(--text-lg);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .cards {
@@ -218,7 +272,6 @@ a {
 
 .plain dt {
   margin-top: var(--space-3);
-  font-weight: 700;
 }
 
 .plain dd {
@@ -233,22 +286,18 @@ a {
   font-size: var(--text-sm);
 }
 
-/* Print: black on white, no controls, links spelt out. */
+/*
+ * Part 3: print. tokens.css switches every theme to paper for print and turns the shadow off.
+ * A4, no controls, links spelt out, rows kept whole.
+ */
 @media print {
-  :root {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --surface-2: #ffffff;
-    --border: #777777;
-    --border-strong: #333333;
-    --text: #000000;
-    --muted: #333333;
-    --accent: #000000;
-    color-scheme: light;
+  @page {
+    size: A4;
+    margin: 14mm;
   }
 
   html {
-    font-size: 11pt;
+    font-size: 10.5pt;
   }
 
   /* The OS view locks scrolling. Printing needs the whole page. */
@@ -259,7 +308,8 @@ a {
   #os-root,
   .skip-link,
   .plain-nav,
-  .view-button {
+  .view-button,
+  button {
     display: none !important;
   }
 
@@ -270,6 +320,10 @@ a {
   .plain {
     max-width: none;
     padding: 0;
+  }
+
+  a {
+    color: inherit;
   }
 
   .plain a[href^='http']::after {

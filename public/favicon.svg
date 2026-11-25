@@ -1,4 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#2747f5"/>
-  <text x="32" y="43" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="30" letter-spacing="-1" fill="#f4f6f8">RS</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>RS Desk</title>
+  <rect width="32" height="32" rx="6" fill="#0F1730"/>
+  <!-- A capital R on a 5 by 7 grid of round dots. Drawn as circles, not set in a font. -->
+  <g fill="#5FE1F0">
+    <circle cx="8.5" cy="4.75" r="1.6"/>
+    <circle cx="12.25" cy="4.75" r="1.6"/>
+    <circle cx="16" cy="4.75" r="1.6"/>
+    <circle cx="19.75" cy="4.75" r="1.6"/>
+    <circle cx="8.5" cy="8.5" r="1.6"/>
+    <circle cx="23.5" cy="8.5" r="1.6"/>
+    <circle cx="8.5" cy="12.25" r="1.6"/>
+    <circle cx="23.5" cy="12.25" r="1.6"/>
+    <circle cx="8.5" cy="16" r="1.6"/>
+    <circle cx="12.25" cy="16" r="1.6"/>
+    <circle cx="16" cy="16" r="1.6"/>
+    <circle cx="19.75" cy="16" r="1.6"/>
+    <circle cx="8.5" cy="19.75" r="1.6"/>
+    <circle cx="16" cy="19.75" r="1.6"/>
+    <circle cx="8.5" cy="23.5" r="1.6"/>
+    <circle cx="19.75" cy="23.5" r="1.6"/>
+    <circle cx="8.5" cy="27.25" r="1.6"/>
+    <circle cx="23.5" cy="27.25" r="1.6"/>
+  </g>
 </svg>
