@@ -1,7 +1,8 @@
 /*
- * Tear Sheet: the window that is open at load.
- * Name, headline, the four lead results, short bio, course, current work and links.
- * It stays short. Every fact comes from src/content/site.ts.
+ * Tear Sheet: the window that has the focus at load.
+ * Name, headline, the four lead results, short bio, course, current work and links,
+ * then the Book: every project with its symbol and headline figure.
+ * Every fact comes from src/content/site.ts.
  */
 import { useId } from 'react';
 import { featuredProjects, headlineResults, identity } from '../../../content/site';
@@ -15,8 +16,12 @@ import {
   linkById,
   profileLinks,
 } from '../../shared/copy';
+import { watchlist } from '../../shared/instruments';
 import { NewTabLink } from '../../shared/NewTabLink';
 import './home.css';
+
+/** The app that shows one instrument. */
+const LISTING = 'viewer';
 
 export default function HomeApp({ os }: AppProps) {
   const email = linkById('email');
@@ -24,6 +29,8 @@ export default function HomeApp({ os }: AppProps) {
     project.app ? [{ id: project.id, app: project.app }] : [],
   );
   const demosLabelId = useId();
+  const bookId = useId();
+  const listingName = getApp(LISTING).title;
 
   return (
     <section className="home-app">
@@ -94,6 +101,46 @@ export default function HomeApp({ os }: AppProps) {
           </ul>
         </div>
       )}
+
+      <section className="home-book" aria-labelledby={bookId}>
+        <h3 id={bookId} className="home-heading">
+          Book
+        </h3>
+        <table className="table home-watch">
+          <caption>Watchlist: projects and their headline figure</caption>
+          <thead>
+            <tr>
+              <th scope="col">Sym</th>
+              <th scope="col">Instrument</th>
+              <th scope="col">Last</th>
+            </tr>
+          </thead>
+          <tbody>
+            {watchlist.map((item) => (
+              <tr key={item.sym} onClick={() => os.openApp(LISTING, { sym: item.sym })}>
+                <th scope="row">
+                  <button
+                    type="button"
+                    className="home-watch__sym"
+                    onClick={(event) => {
+                      // The row has the same handler. Do not open twice.
+                      event.stopPropagation();
+                      os.openApp(LISTING, { sym: item.sym });
+                    }}
+                  >
+                    {item.sym}
+                    <span className="visually-hidden">
+                      , {item.project.name}: open {listingName}
+                    </span>
+                  </button>
+                </th>
+                <td>{item.project.name}</td>
+                <td>{item.last}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </section>
   );
 }

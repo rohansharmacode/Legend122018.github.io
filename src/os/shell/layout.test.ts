@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  defaultLayout,
-  estimateWorkspace,
-  railWidth,
-  restoreLayout,
-  serialiseLayout,
-} from './layout';
+import { defaultLayout, estimateWorkspace, restoreLayout, serialiseLayout } from './layout';
 import { MARGIN, displayRect, findWindow, topWindow, wmReducer, type Rect, type WmState } from './wm';
 
 function shown(state: WmState, id: string): Rect {
@@ -17,55 +11,61 @@ function shown(state: WmState, id: string): Rect {
 }
 
 describe('workspace estimate', () => {
-  it('uses the rail widths from the spec', () => {
-    expect(railWidth(1440)).toBe(296);
-    expect(railWidth(1280)).toBe(296);
-    expect(railWidth(1024)).toBe(176);
-    expect(railWidth(959)).toBe(0);
+  it('takes the status bar and the dock row off the page height, and keeps the width', () => {
+    expect(estimateWorkspace({ width: 1440, height: 900 })).toEqual({ width: 1440, height: 792 });
+    expect(estimateWorkspace({ width: 1024, height: 768 })).toEqual({ width: 1024, height: 660 });
   });
 
-  it('takes the rail and the three bars off the page size', () => {
-    expect(estimateWorkspace({ width: 1440, height: 900 })).toEqual({ width: 1144, height: 792 });
-    expect(estimateWorkspace({ width: 1024, height: 768 })).toEqual({ width: 848, height: 660 });
+  it('never goes below a small floor', () => {
+    expect(estimateWorkspace({ width: 100, height: 100 })).toEqual({ width: 320, height: 240 });
   });
 });
 
 describe('default layout', () => {
-  it('tiles three windows on a wide desk, with the Tear Sheet focused', () => {
+  it('floats the Console and the Tear Sheet at 1440 by 900, with the Tear Sheet focused', () => {
     const state = defaultLayout(estimateWorkspace({ width: 1440, height: 900 }));
-    expect(state.windows.map((win) => win.id)).toEqual(['home', 'results', 'orderbook']);
+    expect(state.windows.map((win) => win.id)).toEqual(['terminal', 'home']);
+    expect(state.windows.map((win) => win.snap)).toEqual(['none', 'none']);
     expect(topWindow(state)?.id).toBe('home');
-
-    const home = shown(state, 'home');
-    const results = shown(state, 'results');
-    const orderbook = shown(state, 'orderbook');
-    // The Tear Sheet fills the left column from top to bottom.
-    expect(home).toMatchObject({ x: MARGIN, y: MARGIN, height: 776 });
-    // The other two share the right column, with one gutter between every pair.
-    expect(results.x).toBe(home.x + home.width + MARGIN);
-    expect(orderbook.x).toBe(results.x);
-    expect(orderbook.y).toBe(results.y + results.height + MARGIN);
-    expect(results.x + results.width).toBe(1144 - MARGIN);
-    expect(orderbook.y + orderbook.height).toBe(792 - MARGIN);
-    expect(results.height).toBe(380);
-    expect(orderbook.height).toBe(388);
+    // Page places 120,56 and 692,56 less the 36 pixel status bar.
+    expect(shown(state, 'terminal')).toEqual({ x: 120, y: 20, width: 556, height: 520 });
+    expect(shown(state, 'home')).toEqual({ x: 692, y: 20, width: 636, height: 752 });
   });
 
-  it('keeps the tiles apart on a 1280 by 720 screen', () => {
-    const state = defaultLayout(estimateWorkspace({ width: 1280, height: 720 }));
-    const home = shown(state, 'home');
-    const results = shown(state, 'results');
-    const orderbook = shown(state, 'orderbook');
-    expect(results.x).toBeGreaterThanOrEqual(home.x + home.width + MARGIN);
-    expect(orderbook.x).toBe(results.x);
-    expect(orderbook.y).toBeGreaterThanOrEqual(results.y + results.height + MARGIN);
+  it('uses the smaller places at 1024 by 768', () => {
+    const state = defaultLayout(estimateWorkspace({ width: 1024, height: 768 }));
+    // Page places 112,52 and 524,52 less the 36 pixel status bar.
+    expect(shown(state, 'terminal')).toEqual({ x: 112, y: 16, width: 400, height: 452 });
+    expect(shown(state, 'home')).toEqual({ x: 524, y: 16, width: 488, height: 636 });
+  });
+
+  it('keeps the two windows apart, clear of the icons and inside the desk at other sizes', () => {
+    for (const page of [
+      { width: 960, height: 600 },
+      { width: 1280, height: 720 },
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+      { width: 2560, height: 1440 },
+    ]) {
+      const viewport = estimateWorkspace(page);
+      const state = defaultLayout(viewport);
+      const terminal = shown(state, 'terminal');
+      const home = shown(state, 'home');
+      const label = `${page.width}x${page.height}`;
+      // The icon column is 108 pixels wide.
+      expect(terminal.x, label).toBeGreaterThanOrEqual(108);
+      expect(home.x, label).toBeGreaterThan(terminal.x + terminal.width);
+      expect(home.x + home.width, label).toBeLessThanOrEqual(viewport.width - MARGIN);
+      expect(home.y + home.height, label).toBeLessThanOrEqual(viewport.height - MARGIN);
+      expect(terminal.y + terminal.height, label).toBeLessThanOrEqual(viewport.height - MARGIN);
+    }
   });
 
   it('opens the Tear Sheet alone and maximised on a narrow desk', () => {
-    const state = defaultLayout(estimateWorkspace({ width: 1024, height: 768 }));
+    const state = defaultLayout(estimateWorkspace({ width: 900, height: 768 }));
     expect(state.windows.map((win) => win.id)).toEqual(['home']);
     expect(findWindow(state, 'home')?.snap).toBe('max');
-    expect(shown(state, 'home')).toEqual({ x: 8, y: 8, width: 832, height: 644 });
+    expect(shown(state, 'home')).toEqual({ x: 8, y: 8, width: 884, height: 644 });
   });
 });
 
@@ -76,8 +76,8 @@ describe('saved layout', () => {
     let state = defaultLayout(viewport);
     state = wmReducer(state, { type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } });
     state = wmReducer(state, { type: 'move', id: 'viewer', x: 300, y: 90 });
-    state = wmReducer(state, { type: 'snap', id: 'results', snap: 'left' });
-    state = wmReducer(state, { type: 'focus', id: 'orderbook' });
+    state = wmReducer(state, { type: 'snap', id: 'home', snap: 'left' });
+    state = wmReducer(state, { type: 'focus', id: 'terminal' });
 
     const restored = restoreLayout(serialiseLayout(state), viewport);
     expect(restored).not.toBeNull();
@@ -87,10 +87,10 @@ describe('saved layout', () => {
       expect(twin).toMatchObject({ rect: win.rect, snap: win.snap, title: win.title });
       expect(twin?.args).toEqual(win.args);
     }
-    expect(restored && topWindow(restored)?.id).toBe('orderbook');
+    expect(restored && topWindow(restored)?.id).toBe('terminal');
     // Stacking numbers start again from 1.
-    expect(restored?.windows.map((win) => win.z).sort()).toEqual([1, 2, 3, 4]);
-    expect(restored?.nextZ).toBe(5);
+    expect(restored?.windows.map((win) => win.z).sort()).toEqual([1, 2, 3]);
+    expect(restored?.nextZ).toBe(4);
   });
 
   it('clamps saved windows into a smaller workspace', () => {
@@ -112,14 +112,18 @@ describe('saved layout', () => {
     expect(restoreLayout('', viewport)).toBeNull();
     expect(restoreLayout('{not json', viewport)).toBeNull();
     expect(restoreLayout('[]', viewport)).toBeNull();
+    expect(restoreLayout(JSON.stringify({ v: 3, windows: [] }), viewport)).toBeNull();
     expect(restoreLayout(JSON.stringify({ v: 2, windows: [] }), viewport)).toBeNull();
-    expect(restoreLayout(JSON.stringify({ v: 1, windows: [] }), viewport)).toBeNull();
+    // Version 1 is the old tiled desk. It is dropped, so the new first screen shows.
+    const rect = { x: 20, y: 20, width: 500, height: 400 };
+    const old = { v: 1, windows: [{ appId: 'chess', rect, snap: 'none', z: 1 }] };
+    expect(restoreLayout(JSON.stringify(old), viewport)).toBeNull();
   });
 
   it('drops entries it does not trust and keeps the good ones', () => {
     const rect = { x: 20, y: 20, width: 500, height: 400 };
     const raw = JSON.stringify({
-      v: 1,
+      v: 2,
       windows: [
         { appId: 'unknown', rect, snap: 'none', z: 1 },
         { appId: 'chess', rect: { ...rect, width: 'wide' }, snap: 'none', z: 2 },

@@ -10,7 +10,7 @@ import { buildTree, filePaths } from './apps/terminal/tree';
 import { registry } from './registry';
 import { DEMO_NAMES } from './shared/copy';
 import { deskTree, instruments } from './shared/deskTree';
-import { watchlist } from './shell/instruments';
+import { watchlist } from './shared/instruments';
 
 describe('desk names', () => {
   it('the Console uses the registry names and mnemonics', () => {

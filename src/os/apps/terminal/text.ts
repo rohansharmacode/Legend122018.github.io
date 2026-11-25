@@ -3,13 +3,31 @@
  * Every fact comes from the content model that is passed in.
  */
 import type { Site } from '../../../content/site';
+import { compactPlace, shortUrl } from '../../shared/copy';
 import { listInstruments, type Instrument } from './names';
+
+/** One value on the desk ticket. */
+export interface TicketValue {
+  text: string;
+  /** A short figure shown in its own column before the text, for example "4/500". */
+  figure?: string;
+  /** Set when the text is a real link. */
+  href?: string;
+}
+
+/** One row of the desk ticket: a key in capitals and one or more values. */
+export interface TicketRow {
+  key: string;
+  values: TicketValue[];
+}
 
 /** One line in the Console log. */
 export interface OutputLine {
   text: string;
   /** Part of the text to show as a real link. */
   link?: { text: string; href: string };
+  /** Set on the one line that is the desk ticket. The log draws it as a card. */
+  ticket?: TicketRow[];
 }
 
 export function out(text: string): OutputLine {
@@ -96,4 +114,72 @@ export function tapeLines(content: Site): OutputLine[] {
     (item.result.split(';')[0] ?? item.result).trim(),
   ]);
   return table([['DATE', 'EVENT', 'RESULT'], ...rows]).map(out);
+}
+
+/** The title on the desk ticket. The desk name, not a fact. */
+export const TICKET_TITLE = 'RS DESK';
+
+/**
+ * The desk ticket: role, course, seat, the four lead results, current work, stack and links.
+ * Every value is read from the content model. A row with nothing to show is left out.
+ */
+export function ticketRows(content: Site): TicketRow[] {
+  const rows: TicketRow[] = [];
+  const add = (key: string, values: TicketValue[]) => {
+    if (values.length > 0) {
+      rows.push({ key, values });
+    }
+  };
+
+  add('ROLE', [{ text: beforeComma(content.identity.headline) }]);
+  add(
+    'COURSE',
+    content.education.slice(0, 1).map((entry) => ({ text: entry.course })),
+  );
+  add(
+    'SEAT',
+    content.experience
+      .slice(0, 1)
+      .map((entry) => ({ text: `${entry.role}, ${beforeComma(entry.organisation)}` })),
+  );
+  add(
+    'LAST',
+    content.headlineResults.map((result) => ({
+      figure: compactPlace(result.place),
+      text: result.event,
+    })),
+  );
+  add(
+    'NOW',
+    content.competitions
+      .filter((item) => item.inProgress)
+      .map((item) => ({ text: `${item.name}. ${item.result}.` })),
+  );
+  // The first skill group is the programming one. Each entry starts with the name itself.
+  const stack = (content.skills[0]?.skills ?? []).map((skill) => skill.split(' ')[0] ?? skill);
+  add('STACK', stack.length > 0 ? [{ text: stack.join(', ') }] : []);
+
+  const link = (id: string) => content.links.find((item) => item.id === id);
+  const email = link('email');
+  add('MAIL', email ? [{ text: email.text, href: email.href }] : []);
+  for (const id of ['github', 'linkedin']) {
+    const found = link(id);
+    add(
+      found?.label.toUpperCase() ?? '',
+      found ? [{ text: shortUrl(found.href), href: found.href }] : [],
+    );
+  }
+  return rows;
+}
+
+/** The ticket as plain text, one line per value. Used where the card cannot be drawn. */
+export function ticketText(rows: readonly TicketRow[]): string[] {
+  return table(
+    rows.flatMap((row) =>
+      row.values.map((value, index) => [
+        index === 0 ? row.key : '',
+        value.figure ? `${value.figure}  ${value.text}` : value.text,
+      ]),
+    ),
+  );
 }

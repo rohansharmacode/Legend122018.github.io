@@ -18,8 +18,22 @@ const INITIAL: TreeState = {
   selected: deskTree[0]?.path ?? '',
 };
 
-export default function FilesApp({ os }: AppProps) {
-  const [state, setState] = useState<TreeState>(INITIAL);
+/**
+ * The tree as it opens. With args.path the Cabinet opens at that folder or file:
+ * the folder is expanded (for a file, the folder that holds it) and the row is selected.
+ * An unknown path gives the usual start.
+ */
+export function initialTree(path: string | undefined): TreeState {
+  const node = path ? findNode(path) : undefined;
+  if (!node) {
+    return INITIAL;
+  }
+  const folder = node.kind === 'folder' ? node.path : node.path.split('/').slice(0, -1).join('/');
+  return { expanded: new Set(folder ? [folder] : []), selected: node.path };
+}
+
+export default function FilesApp({ args, os }: AppProps) {
+  const [state, setState] = useState<TreeState>(() => initialTree(args?.path));
   const items = useRef(new Map<string, HTMLLIElement>());
   const treeRef = useRef<HTMLUListElement>(null);
 

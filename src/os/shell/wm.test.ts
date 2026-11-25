@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { getApp } from '../registry';
 import type { AppId } from '../types';
 import {
+  FLOAT_MIN_WIDTH,
+  ICONS_CLEAR,
   MARGIN,
   STEP,
   clampRect,
@@ -10,6 +12,7 @@ import {
   findWindow,
   topWindow,
   wmReducer,
+  type Win,
   type WmAction,
   type WmState,
 } from './wm';
@@ -46,10 +49,19 @@ describe('open and close', () => {
     expect(topWindow(state)?.id).toBe('contact');
   });
 
-  it('cascades new windows so they do not hide each other', () => {
+  it('cascades new windows by 24 pixels so they do not hide each other', () => {
     const state = open('contact', 'terminal');
-    expect(win(state, 'terminal').rect.x).toBeGreaterThan(win(state, 'contact').rect.x);
-    expect(win(state, 'terminal').rect.y).toBeGreaterThan(win(state, 'contact').rect.y);
+    expect(win(state, 'terminal').rect.x).toBe(win(state, 'contact').rect.x + 24);
+    expect(win(state, 'terminal').rect.y).toBe(win(state, 'contact').rect.y + 24);
+  });
+
+  it('starts the cascade clear of the desktop icons on a wide desk, at the edge on a narrow one', () => {
+    expect(win(open('contact'), 'contact').rect).toMatchObject({ x: ICONS_CLEAR, y: MARGIN });
+    const narrow = wmReducer(emptyState({ width: FLOAT_MIN_WIDTH - 1, height: 700 }), {
+      type: 'open',
+      appId: 'contact',
+    });
+    expect(win(narrow, 'contact').rect).toMatchObject({ x: MARGIN, y: MARGIN });
   });
 
   it('keeps one window per app: opening again raises it and takes the new arguments', () => {
@@ -285,6 +297,50 @@ describe('snap, maximise and restore', () => {
     expect(win(state, 'viewer').title).toBe('A new title');
     expect(win(state, 'viewer').args).toEqual({ sym: 'FEMTO' });
     expect(topWindow(state)?.id).toBe('viewer');
+  });
+});
+
+describe('tile', () => {
+  it('puts the open windows side by side in equal columns, in the order they were opened', () => {
+    const viewport = { width: 1440, height: 792 };
+    let state = emptyState(viewport);
+    state = wmReducer(state, { type: 'open', appId: 'home' });
+    state = wmReducer(state, { type: 'open', appId: 'chess' });
+    state = wmReducer(state, { type: 'open', appId: 'contact' });
+    state = wmReducer(state, { type: 'snap', id: 'chess', snap: 'max' });
+    const tiled = wmReducer(state, { type: 'tile' });
+    const rects = tiled.windows.map((win) => displayRect(win, viewport));
+    expect(tiled.windows.map((win) => win.snap)).toEqual(['none', 'none', 'none']);
+    expect(rects.map((rect) => rect.x)).toEqual([8, 485, 962]);
+    for (const rect of rects) {
+      expect(rect).toMatchObject({ y: 8, width: 469, height: 776 });
+    }
+    // The stacking order stays as it was.
+    expect(topWindow(tiled)?.id).toBe('contact');
+  });
+
+  it('gives one window the whole desk, and leaves an empty desk alone', () => {
+    const viewport = { width: 1000, height: 700 };
+    const one = wmReducer(wmReducer(emptyState(viewport), { type: 'open', appId: 'contact' }), {
+      type: 'tile',
+    });
+    expect(displayRect(one.windows[0] as Win, viewport)).toEqual({ x: 8, y: 8, width: 984, height: 684 });
+    const empty = emptyState(viewport);
+    expect(wmReducer(empty, { type: 'tile' })).toBe(empty);
+  });
+
+  it('never makes a window smaller than its app allows', () => {
+    const viewport = { width: 700, height: 600 };
+    let state = emptyState(viewport);
+    for (const appId of ['home', 'chess', 'orderbook'] as const) {
+      state = wmReducer(state, { type: 'open', appId });
+    }
+    const tiled = wmReducer(state, { type: 'tile' });
+    for (const win of tiled.windows) {
+      const rect = displayRect(win, viewport);
+      expect(rect.width).toBeGreaterThanOrEqual(360);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width - 8);
+    }
   });
 });
 

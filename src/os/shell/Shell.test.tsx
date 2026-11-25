@@ -1,10 +1,14 @@
 /*
- * The shell as a visitor meets it: windows, launcher, keys, deep links, saved layout.
+ * The shell as a visitor meets it: windows, dock, desktop icons, launcher, keys, deep links
+ * and the saved layout.
  * The registry is replaced by small test apps, so these tests do not depend on the real apps.
+ *
+ * Most tests run on a narrow desk (848 pixels wide), where the Tear Sheet opens alone.
+ * The wide first screen, with the Console beside it, has its own tests.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDefinition, AppId, AppProps } from '../types';
 import { sendShellCommand } from './commands';
 import { MOVE_HINT, RESIZE_HINT, SHORTCUTS } from './keymap';
@@ -29,7 +33,7 @@ vi.mock('../registry', async () => {
       return createElement(
         'div',
         null,
-        createElement('p', null, `${title} body ${args?.sym ?? ''}`),
+        createElement('p', null, `${title} body ${args?.sym ?? args?.path ?? ''}`),
         createElement(
           'button',
           { type: 'button', onClick: () => os.announce(`Hello from ${title}.`) },
@@ -74,6 +78,10 @@ function setHash(hash: string): void {
   window.history.replaceState(null, '', hash || window.location.pathname);
 }
 
+beforeEach(() => {
+  vi.stubGlobal('innerWidth', 848);
+});
+
 afterEach(() => {
   window.localStorage.clear();
   setHash('');
@@ -98,12 +106,27 @@ function press(key: string, shiftKey = false) {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, code: key, shiftKey });
 }
 
-function keyBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: 'Apps' });
+type User = ReturnType<typeof userEvent.setup>;
+
+function dock(): HTMLElement {
+  return screen.getByRole('toolbar', { name: 'Dock' });
 }
 
-async function openFromKeyBar(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-  await user.click(within(keyBar()).getByRole('button', { name }));
+async function openFromDock(user: User, name: RegExp) {
+  await user.click(within(dock()).getByRole('button', { name }));
+}
+
+/** Open the launcher from its dock tile and give its command line. */
+async function commandLine(user: User): Promise<HTMLElement> {
+  if (!screen.queryByRole('dialog', { name: 'Launcher' })) {
+    await user.click(within(dock()).getByRole('button', { name: 'Launcher' }));
+  }
+  return screen.getByRole('textbox', { name: 'Command line' });
+}
+
+/** Type a line into the launcher and press Enter. */
+async function run(user: User, line: string) {
+  await user.type(await commandLine(user), `${line}{Enter}`);
 }
 
 function liveRegion(): HTMLElement {
@@ -127,17 +150,32 @@ describe('at load', () => {
     expect(window.location.hash).toBe('#/app/home');
   });
 
-  it('tiles the Tear Sheet, the Tape and the Market Maker on a wide desk', () => {
+  it('floats the Console and the Tear Sheet side by side on a wide desk', () => {
     vi.stubGlobal('innerWidth', 1440);
     vi.stubGlobal('innerHeight', 900);
     setup();
     expect(screen.getAllByRole('dialog').map((item) => item.id)).toEqual([
+      'window-terminal',
       'window-home',
-      'window-results',
-      'window-orderbook',
     ]);
-    expect(dialog('Tear Sheet')).toHaveAttribute('data-focused', 'true');
-    expect(dialog('Tape')).toHaveAttribute('data-focused', 'false');
+    const home = dialog('Tear Sheet');
+    const terminal = dialog('Console');
+    expect(home).toHaveAttribute('data-focused', 'true');
+    expect(home).toHaveAttribute('data-snap', 'none');
+    expect(terminal).toHaveAttribute('data-focused', 'false');
+    // The places from the retro addendum, in workspace pixels.
+    expect(terminal.style).toMatchObject({ left: '120px', top: '20px', width: '556px', height: '520px' });
+    expect(home.style).toMatchObject({ left: '692px', top: '20px', width: '636px', height: '752px' });
+    expect(document.body).toHaveFocus();
+    expect(window.location.hash).toBe('#/app/home');
+  });
+
+  it('names the focused window in the status bar', async () => {
+    const { user } = setup();
+    const banner = within(screen.getByRole('banner'));
+    expect(banner.getByText('Tear Sheet')).toBeInTheDocument();
+    await openFromDock(user, /Chess/);
+    expect(banner.getByText('Chess')).toBeInTheDocument();
   });
 
   it('opens the app named in the address on top of the layout', async () => {
@@ -173,9 +211,14 @@ describe('window chrome', () => {
     expect(home.getByText('TS')).toBeInTheDocument();
   });
 
-  it('opens an app from the key bar, focuses it, and closes it again', async () => {
+  it('marks each window with its app, for the styles', () => {
+    setup();
+    expect(dialog('Tear Sheet')).toHaveAttribute('data-app', 'home');
+  });
+
+  it('opens an app from the dock, focuses it, and closes it again', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Chess/);
+    await openFromDock(user, /Chess/);
     const chess = dialog('Chess');
     expect(chess).toHaveFocus();
     expect(chess).toHaveAttribute('data-focused', 'true');
@@ -191,7 +234,7 @@ describe('window chrome', () => {
 
   it('snaps, maximises and restores from the buttons', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     const buttons = within(contact);
     expect(contact.style.width).toBe('480px');
@@ -213,7 +256,7 @@ describe('window chrome', () => {
 
   it('restores a snapped window when its snap button is pressed again', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     const left = within(contact).getByRole('button', { name: 'Snap left' });
     const right = within(contact).getByRole('button', { name: 'Snap right' });
@@ -232,7 +275,7 @@ describe('window chrome', () => {
 
   it('raises a window when it is clicked and keeps the address in step', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     await user.click(within(dialog('Tear Sheet')).getByText(/Tear Sheet body/));
     expect(dialog('Tear Sheet')).toHaveAttribute('data-focused', 'true');
     expect(window.location.hash).toBe('#/app/home');
@@ -240,14 +283,14 @@ describe('window chrome', () => {
 
   it('drags by the title bar and resizes by the corner', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     const title = within(contact).getByRole('heading', { name: 'Contact' });
     fireEvent.pointerDown(title, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(title, { clientX: 150, clientY: 130, pointerId: 1 });
     fireEvent.pointerUp(title, { pointerId: 1 });
-    expect(contact.style.left).toBe('86px');
-    expect(contact.style.top).toBe('66px');
+    expect(contact.style.left).toBe('82px');
+    expect(contact.style.top).toBe('62px');
 
     const grip = within(contact).getByRole('button', { name: 'Resize window' });
     fireEvent.pointerDown(grip, { button: 0, clientX: 500, clientY: 400, pointerId: 1 });
@@ -262,7 +305,7 @@ describe('window chrome', () => {
 
   it('starts resize mode from the keyboard after a drag that ended without a click', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     const grip = within(contact).getByRole('button', { name: 'Resize window' });
 
@@ -287,7 +330,7 @@ describe('window chrome', () => {
   it('keeps a broken app inside its own window', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { user } = setup();
-    await openFromKeyBar(user, /Cabinet/);
+    await openFromDock(user, /Cabinet/);
     const alert = await within(dialog('Cabinet')).findByRole('alert');
     expect(alert).toHaveTextContent('This app failed to load.');
     expect(within(dialog('Tear Sheet')).getByText(/Tear Sheet body/)).toBeInTheDocument();
@@ -296,10 +339,181 @@ describe('window chrome', () => {
   });
 });
 
-describe('launcher', () => {
-  it('lists every app on the key bar, so nothing needs typing', () => {
+describe('dock', () => {
+  it('has the launcher tile and one tile for each of the nine apps', () => {
     setup();
-    const names = within(keyBar())
+    const names = within(dock())
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Launcher',
+      'Tear Sheet, TS, running',
+      'Console, CLI',
+      'Cabinet, CAB',
+      'Listing, LST',
+      'Tape, TAPE',
+      'Market Maker, MM',
+      'Chess, CHESS',
+      'Orbit, ORB',
+      'Contact, MAIL',
+    ]);
+    expect(dock()).toHaveAttribute('aria-orientation', 'horizontal');
+  });
+
+  it('opens every app from its tile', async () => {
+    const { user } = setup();
+    const titles = ['Tear Sheet', 'Console', 'Cabinet', 'Listing', 'Tape', 'Market Maker', 'Chess', 'Orbit', 'Contact'];
+    for (const title of titles) {
+      await user.click(within(dock()).getByRole('button', { name: new RegExp(`^${title}, `) }));
+      expect(dialog(title)).toHaveFocus();
+      expect(within(dock()).getByRole('button', { name: new RegExp(`^${title}, .*running$`) })).toHaveAttribute(
+        'data-focused',
+        'true',
+      );
+    }
+    expect(screen.getAllByRole('dialog')).toHaveLength(titles.length);
+  });
+
+  it('shows a running mark that follows the focused window', async () => {
+    const { user } = setup();
+    const home = within(dock()).getByRole('button', { name: /^Tear Sheet/ });
+    expect(home).toHaveAttribute('data-running', 'true');
+    expect(home).toHaveAttribute('data-focused', 'true');
+    await openFromDock(user, /Chess/);
+    expect(home).toHaveAttribute('data-focused', 'false');
+    const chess = within(dock()).getByRole('button', { name: 'Chess, CHESS, running' });
+    expect(chess).toHaveAttribute('data-focused', 'true');
+    await user.click(within(dialog('Chess')).getByRole('button', { name: 'Close' }));
+    expect(within(dock()).getByRole('button', { name: 'Chess, CHESS' })).toHaveAttribute(
+      'data-running',
+      'false',
+    );
+  });
+
+  it('is one Tab stop, and the arrow keys, Home and End move inside it', async () => {
+    const { user } = setup();
+    const tiles = within(dock()).getAllByRole('button');
+    expect(tiles.filter((tile) => tile.tabIndex === 0)).toEqual([tiles[0]]);
+    act(() => tiles[0]?.focus());
+    await user.keyboard('{ArrowRight}');
+    expect(tiles[1]).toHaveFocus();
+    expect(tiles.filter((tile) => tile.tabIndex === 0)).toEqual([tiles[1]]);
+    await user.keyboard('{End}');
+    expect(tiles[tiles.length - 1]).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(tiles[0]).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(tiles[tiles.length - 1]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(tiles[0]).toHaveFocus();
+    // Enter on a tile opens its app.
+    await user.keyboard('{ArrowRight}{ArrowRight}{Enter}');
+    expect(dialog('Console')).toHaveFocus();
+  });
+
+  it('labels each tile for the eye, and Esc hides the labels until focus moves', async () => {
+    const { user } = setup();
+    const tile = within(dock()).getByRole('button', { name: 'Market Maker, MM' });
+    expect(tile.querySelector('.os-dock__tip')).toHaveTextContent('Market MakerMM');
+    expect(tile.querySelector('.os-dock__tip')).toHaveAttribute('aria-hidden', 'true');
+    act(() => tile.focus());
+    expect(dock()).toHaveAttribute('data-tips', 'on');
+    await user.keyboard('{Escape}');
+    expect(dock()).toHaveAttribute('data-tips', 'off');
+    await user.keyboard('{ArrowRight}');
+    expect(dock()).toHaveAttribute('data-tips', 'on');
+  });
+
+  it('opens the Listing on the tear sheet file, and leaves an open Listing as it is', async () => {
+    const { user } = setup();
+    await openFromDock(user, /Listing/);
+    expect(await screen.findByText('Listing body tearsheet.txt')).toBeInTheDocument();
+    await run(user, 'lst femto');
+    expect(await screen.findByText('Listing body FEMTO')).toBeInTheDocument();
+    await openFromDock(user, /Listing/);
+    expect(dialog('Listing')).toHaveFocus();
+    expect(screen.getByText('Listing body FEMTO')).toBeInTheDocument();
+  });
+});
+
+describe('desktop icons', () => {
+  function icons(): HTMLElement {
+    return screen.getByRole('list', { name: 'Desktop icons' });
+  }
+
+  it('lists the five files and folders, each named with the app that opens it', () => {
+    setup();
+    expect(
+      within(icons())
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      'tearsheet.txt, file: open in Listing',
+      'book, folder: open in Cabinet',
+      'tape, folder: open in Cabinet',
+      'wire.txt, file: open in Listing',
+      'colophon.txt, file: open in Listing',
+    ]);
+  });
+
+  it('opens a file in the Listing and a folder in the Cabinet', async () => {
+    const { user } = setup();
+    await user.click(within(icons()).getByRole('button', { name: /^wire\.txt/ }));
+    expect(await screen.findByText('Listing body wire.txt')).toBeInTheDocument();
+    expect(dialog('Listing')).toHaveFocus();
+    expect(window.location.hash).toBe('#/app/viewer?path=wire.txt');
+    await user.click(within(icons()).getByRole('button', { name: /^tape, folder/ }));
+    expect(dialog('Cabinet')).toHaveFocus();
+    expect(window.location.hash).toBe('#/app/files?path=tape');
+  });
+
+  it('is one Tab stop, and Up and Down move inside it', async () => {
+    const { user } = setup();
+    const buttons = within(icons()).getAllByRole('button');
+    expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([buttons[0]]);
+    act(() => buttons[0]?.focus());
+    await user.keyboard('{ArrowDown}');
+    expect(buttons[1]).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(buttons[buttons.length - 1]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Listing body colophon.txt')).toBeInTheDocument();
+  });
+
+  it('comes before the windows and the dock in the Tab order', () => {
+    setup();
+    const order = [screen.getByRole('banner'), icons(), dialog('Tear Sheet'), dock()];
+    for (let index = 1; index < order.length; index += 1) {
+      const before = order[index - 1] as HTMLElement;
+      const after = order[index] as HTMLElement;
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+});
+
+describe('launcher', () => {
+  it('is closed at load and opens from the dock as a dialog that is not modal', async () => {
+    const { user } = setup();
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
+    const tile = within(dock()).getByRole('button', { name: 'Launcher' });
+    expect(tile).toHaveAttribute('aria-expanded', 'false');
+    const input = await commandLine(user);
+    expect(input).toHaveFocus();
+    expect(tile).toHaveAttribute('aria-expanded', 'true');
+    expect(dialog('Launcher')).not.toHaveAttribute('aria-modal');
+    // Tab is free to leave it.
+    await user.tab();
+    expect(input).not.toHaveFocus();
+    await user.click(within(dialog('Launcher')).getByRole('button', { name: 'Close launcher' }));
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
+    expect(tile).toHaveFocus();
+  });
+
+  it('lists every app, so nothing needs typing', async () => {
+    const { user } = setup();
+    await commandLine(user);
+    const list = within(dialog('Launcher')).getByRole('navigation', { name: 'Apps' });
+    const names = within(list)
       .getAllByRole('button')
       .map((button) => button.textContent);
     expect(names).toEqual([
@@ -314,86 +528,87 @@ describe('launcher', () => {
       'MAIL Contact',
       'PLAIN Plain view',
     ]);
+    await user.click(within(list).getByRole('button', { name: /Orbit/ }));
+    expect(dialog('Orbit')).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
   });
 
-  it('opens an app when its mnemonic is typed and Enter is pressed', async () => {
+  it('opens an app when its mnemonic is typed and Enter is pressed, then closes', async () => {
     const { user } = setup();
-    const input = screen.getByRole('textbox', { name: 'Command line' });
-    await user.type(input, 'mm go{Enter}');
+    await run(user, 'mm go');
     expect(dialog('Market Maker')).toHaveFocus();
-    expect(input).toHaveValue('');
-    expect(screen.getByText('Opened Market Maker.', { selector: '.os-cmd__reply' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
     expect(liveRegion()).toHaveTextContent('Opened Market Maker.');
   });
 
   it('runs the line from the GO button too', async () => {
     const { user } = setup();
-    await user.type(screen.getByRole('textbox', { name: 'Command line' }), 'tape');
-    await user.click(screen.getByRole('button', { name: 'GO' }));
+    await user.type(await commandLine(user), 'tape');
+    await user.click(within(dialog('Launcher')).getByRole('button', { name: 'GO' }));
     expect(dialog('Tape')).toBeInTheDocument();
   });
 
   it('opens a listing for a symbol, with the symbol in the address', async () => {
     const { user } = setup();
-    await user.type(screen.getByRole('textbox', { name: 'Command line' }), 'mmsim{Enter}');
+    await run(user, 'mmsim');
     expect(await screen.findByText('Listing body MMSIM')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/app/viewer?sym=MMSIM');
   });
 
   it('starts the listing app afresh when the symbol changes', async () => {
     const { user } = setup();
-    const input = screen.getByRole('textbox', { name: 'Command line' });
-    await user.type(input, 'lst orbit{Enter}');
+    await run(user, 'lst orbit');
     expect(await screen.findByText('Listing body ORBIT')).toBeInTheDocument();
-    await user.type(input, 'lst femto{Enter}');
+    await run(user, 'lst femto');
     expect(await screen.findByText('Listing body FEMTO')).toBeInTheDocument();
     expect(screen.getAllByRole('dialog', { name: 'Listing' })).toHaveLength(1);
   });
 
-  it('starts the line for the listing key, which needs a symbol', async () => {
+  it('starts the line for the listing entry, which needs a symbol', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Listing/);
-    const input = screen.getByRole('textbox', { name: 'Command line' });
+    const input = await commandLine(user);
+    await user.click(within(dialog('Launcher')).getByRole('button', { name: /Listing/ }));
     expect(input).toHaveValue('LST ');
     expect(input).toHaveFocus();
     expect(screen.getByText('LST needs a symbol. Example: LST MMSIM GO.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Listing' })).not.toBeInTheDocument();
   });
 
-  it('answers text it does not know', async () => {
+  it('answers text it does not know, and stays open', async () => {
     const { user } = setup();
-    await user.type(screen.getByRole('textbox', { name: 'Command line' }), 'xyz{Enter}');
+    await run(user, 'xyz');
     const reply = '"xyz" is not a listed symbol or command. Type help.';
     expect(screen.getByText(reply, { selector: '.os-cmd__reply' })).toBeInTheDocument();
     expect(liveRegion()).toHaveTextContent(reply);
+    expect(screen.getByRole('textbox', { name: 'Command line' })).toHaveValue('');
+    expect(dialog('Launcher')).toBeInTheDocument();
   });
 
-  it('opens a listing from the watchlist', async () => {
+  it('gives a typed word to the app that owns it, and any other symbol to the listing', async () => {
     const { user } = setup();
-    const rail = screen.getByRole('complementary', { name: 'Watchlist' });
-    expect(within(rail).getAllByRole('row')).toHaveLength(16);
-    await user.click(within(rail).getByRole('button', { name: /^TIPS/ }));
-    expect(await screen.findByText('Listing body TIPS')).toBeInTheDocument();
-    expect(dialog('Listing')).toHaveFocus();
-  });
-
-  it('gives a typed word to the app that owns it, and a watchlist row to the listing', async () => {
-    const { user } = setup();
-    const input = screen.getByRole('textbox', { name: 'Command line' });
     // CHESS is a mnemonic and a symbol. Typed, the app wins.
-    await user.type(input, 'chess go{Enter}');
+    await run(user, 'chess go');
     expect(dialog('Chess')).toHaveFocus();
     expect(screen.queryByRole('dialog', { name: 'Listing' })).not.toBeInTheDocument();
-    // The same word on the watchlist always opens the listing.
-    const rail = screen.getByRole('complementary', { name: 'Watchlist' });
-    await user.click(within(rail).getByRole('button', { name: /^CHESS/ }));
-    expect(await screen.findByText('Listing body CHESS')).toBeInTheDocument();
     // ORBIT is a symbol only (the app is ORB), so typing it opens the listing.
-    await user.type(input, 'orbit{Enter}');
+    await run(user, 'orbit');
     expect(await screen.findByText('Listing body ORBIT')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Orbit' })).not.toBeInTheDocument();
-    await user.type(input, 'orb{Enter}');
+    await run(user, 'orb');
     expect(dialog('Orbit')).toHaveFocus();
+  });
+
+  it('tiles the open windows side by side, and gives focus back to the top one', async () => {
+    const { user } = setup();
+    await openFromDock(user, /Contact/);
+    await run(user, 'tile');
+    expect(liveRegion()).toHaveTextContent('Tiled 2 windows.');
+    const home = dialog('Tear Sheet');
+    const contact = dialog('Contact');
+    expect(home).toHaveAttribute('data-snap', 'none');
+    expect(home.style).toMatchObject({ left: '8px', top: '8px', width: '412px', height: '644px' });
+    expect(contact.style).toMatchObject({ left: '428px', top: '8px', width: '412px', height: '644px' });
+    expect(contact).toHaveFocus();
   });
 
   it('follows a link to another app while the desk is open', async () => {
@@ -408,13 +623,14 @@ describe('launcher', () => {
 });
 
 describe('plain view', () => {
-  it('asks for the plain view from the status bar and from the command line', async () => {
+  it('asks for the plain view from the status bar and from the launcher', async () => {
     const { user, setView } = setup();
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Plain view' }));
     expect(setView).toHaveBeenCalledWith('plain');
-    await openFromKeyBar(user, /Plain view/);
+    await commandLine(user);
+    await user.click(within(dialog('Launcher')).getByRole('button', { name: /Plain view/ }));
     expect(setView).toHaveBeenCalledTimes(2);
-    await user.type(screen.getByRole('textbox', { name: 'Command line' }), 'plain{Enter}');
+    await run(user, 'plain');
     expect(setView).toHaveBeenCalledTimes(3);
   });
 });
@@ -422,8 +638,8 @@ describe('plain view', () => {
 describe('keyboard map', () => {
   it('switches window with Alt+. and Alt+, and moves focus with it', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Chess/);
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Chess/);
+    await openFromDock(user, /Contact/);
     chord('Period', '.');
     expect(await screen.findByRole('dialog', { name: 'Tear Sheet' })).toHaveFocus();
     chord('Period', '.');
@@ -435,32 +651,37 @@ describe('keyboard map', () => {
 
   it('closes the focused window with Alt+W', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Chess/);
+    await openFromDock(user, /Chess/);
     chord('KeyW', 'w');
     expect(screen.queryByRole('dialog', { name: 'Chess' })).not.toBeInTheDocument();
     expect(dialog('Tear Sheet')).toHaveFocus();
     chord('KeyW', 'w');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText(/No open windows/)).toBeInTheDocument();
-    // With no window left, focus lands on the command line.
-    expect(screen.getByRole('textbox', { name: 'Command line' })).toHaveFocus();
+    // With no window left, focus lands on the dock.
+    expect(within(dock()).getByRole('button', { name: 'Launcher' })).toHaveFocus();
   });
 
-  it('focuses the command line with Ctrl+K, and Esc goes back to the window', async () => {
+  it('opens the launcher with Ctrl+K, and Esc closes it and goes back to the window', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Chess/);
+    await openFromDock(user, /Chess/);
     chord('KeyK', 'k', { ctrlKey: true });
-    const input = screen.getByRole('textbox', { name: 'Command line' });
+    const input = await screen.findByRole('textbox', { name: 'Command line' });
+    expect(input).toHaveFocus();
+    // Pressed again, the chord goes back to the command line.
+    await user.tab();
+    chord('KeyK', 'k', { ctrlKey: true });
     expect(input).toHaveFocus();
     await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
     expect(dialog('Chess')).toHaveFocus();
   });
 
   it('moves a window with Alt+M and the arrows, and Enter keeps the new place', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
-    expect(contact.style.left).toBe('36px');
+    expect(contact.style.left).toBe('32px');
     chord('KeyM', 'm');
     const move = within(contact).getByRole('button', { name: 'Move window' });
     expect(move).toHaveFocus();
@@ -471,19 +692,19 @@ describe('keyboard map', () => {
     press('ArrowRight');
     press('ArrowRight');
     press('ArrowDown');
-    expect(contact.style.left).toBe('68px');
-    expect(contact.style.top).toBe('52px');
+    expect(contact.style.left).toBe('64px');
+    expect(contact.style.top).toBe('48px');
     press('Enter');
     expect(screen.queryByText(MOVE_HINT, { selector: 'p' })).not.toBeInTheDocument();
-    expect(contact.style.left).toBe('68px');
+    expect(contact.style.left).toBe('64px');
     // Out of the mode, arrows are left alone.
     press('ArrowRight');
-    expect(contact.style.left).toBe('68px');
+    expect(contact.style.left).toBe('64px');
   });
 
   it('snaps in move mode with Shift and an arrow, and Esc puts the window back', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     await user.click(within(contact).getByRole('button', { name: 'Move window' }));
     press('ArrowLeft', true);
@@ -496,7 +717,7 @@ describe('keyboard map', () => {
     expect(contact).toHaveAttribute('data-snap', 'right');
     press('Escape');
     expect(contact).toHaveAttribute('data-snap', 'none');
-    expect(contact.style.left).toBe('36px');
+    expect(contact.style.left).toBe('32px');
     expect(within(contact).getByRole('button', { name: 'Move window' })).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -505,24 +726,24 @@ describe('keyboard map', () => {
 
   it('puts back only the place on Esc: a title set during the mode stays', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     const rename = await within(contact).findByRole('button', { name: 'Rename Contact' });
     chord('KeyM', 'm');
     press('ArrowRight');
-    expect(contact.style.left).toBe('52px');
+    expect(contact.style.left).toBe('48px');
     // The app renames its window while it is being moved. No focus change, so the mode goes on.
     fireEvent.click(rename);
     expect(dialog('Contact: renamed')).toBe(contact);
     press('Escape');
-    expect(contact.style.left).toBe('36px');
+    expect(contact.style.left).toBe('32px');
     expect(dialog('Contact: renamed')).toBe(contact);
   });
 
   it('takes the chords from a text field, and leaves plain typing alone', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Chess/);
-    const input = screen.getByRole('textbox', { name: 'Command line' });
+    await openFromDock(user, /Chess/);
+    const input = await commandLine(user);
     await user.click(input);
     await user.keyboard('wm.,');
     expect(input).toHaveValue('wm.,');
@@ -546,7 +767,7 @@ describe('keyboard map', () => {
 
   it('resizes a window with Alt+R and the arrows', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     chord('KeyR', 'r');
     expect(within(contact).getByRole('button', { name: 'Resize window' })).toHaveFocus();
@@ -562,7 +783,7 @@ describe('keyboard map', () => {
 
   it('never traps Tab: in move mode Tab ends the mode and moves on', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     const contact = dialog('Contact');
     chord('KeyM', 'm');
     await user.tab();
@@ -596,7 +817,7 @@ describe('shortcut list', () => {
   it('names only buttons that are on the desk', async () => {
     const { user } = setup();
     // The Contact window opens free, so its square button reads "Maximise".
-    await openFromKeyBar(user, /Contact/);
+    await openFromDock(user, /Contact/);
     for (const shortcut of SHORTCUTS) {
       for (const name of shortcut.buttons) {
         const found = screen.queryAllByRole('button', { name });
@@ -607,15 +828,17 @@ describe('shortcut list', () => {
     const help = within(dialog('Keyboard shortcuts'));
     expect(help.getByRole('columnheader', { name: 'Button' })).toBeInTheDocument();
     const next = help.getByRole('rowheader', { name: 'Next window' }).closest('tr');
-    expect(next).toHaveTextContent('No button. The key bar focuses any app. Or type NEXT.');
+    expect(next).toHaveTextContent('No button. The dock focuses any app. Or type NEXT.');
     const snap = help.getByRole('rowheader', { name: 'Snap window' }).closest('tr');
     expect(snap).toHaveTextContent('Snap left, Snap right, Maximise. The same button again restores.');
   });
 
   it('opens from the command line and closes from its button', async () => {
     const { user } = setup();
-    await user.type(screen.getByRole('textbox', { name: 'Command line' }), 'help{Enter}');
+    await run(user, 'help');
+    expect(screen.queryByRole('dialog', { name: 'Launcher' })).not.toBeInTheDocument();
     const help = dialog('Keyboard shortcuts');
+    expect(help).toHaveFocus();
     await user.click(within(help).getByRole('button', { name: 'Close shortcuts' }));
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
   });
@@ -644,8 +867,8 @@ describe('saved layout', () => {
 
   it('restores windows, places and focus on the next load', async () => {
     const first = setup();
-    await openFromKeyBar(first.user, /Chess/);
-    await openFromKeyBar(first.user, /Contact/);
+    await openFromDock(first.user, /Chess/);
+    await openFromDock(first.user, /Contact/);
     await first.user.click(within(dialog('Contact')).getByRole('button', { name: 'Snap right' }));
     await first.user.click(within(dialog('Tear Sheet')).getByRole('button', { name: 'Close' }));
     expect(window.localStorage.getItem(LAYOUT_KEY)).toContain('"chess"');
@@ -659,11 +882,21 @@ describe('saved layout', () => {
     ]);
     expect(dialog('Contact')).toHaveAttribute('data-snap', 'right');
     expect(dialog('Contact')).toHaveAttribute('data-focused', 'true');
-    expect(dialog('Chess').style.left).toBe('36px');
+    expect(dialog('Chess').style.left).toBe('32px');
+  });
+
+  it('drops a layout saved by the old tiled desk', () => {
+    const rect = { x: 8, y: 8, width: 480, height: 360 };
+    window.localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({ v: 1, windows: [{ appId: 'chess', rect, snap: 'none', z: 1 }] }),
+    );
+    setup();
+    expect(screen.getAllByRole('dialog').map((item) => item.id)).toEqual(['window-home']);
   });
 
   it('falls back to the default layout when the saved text is broken', () => {
-    window.localStorage.setItem(LAYOUT_KEY, '{"v":1,"windows":"no"}');
+    window.localStorage.setItem(LAYOUT_KEY, '{"v":2,"windows":"no"}');
     setup();
     expect(dialog('Tear Sheet')).toBeInTheDocument();
   });
@@ -686,8 +919,8 @@ describe('the API given to apps', () => {
 
   it('takes window commands from an app through sendShellCommand', async () => {
     const { user } = setup();
-    await openFromKeyBar(user, /Console/);
-    await openFromKeyBar(user, /Tape/);
+    await openFromDock(user, /Console/);
+    await openFromDock(user, /Tape/);
     await user.click(await screen.findByRole('button', { name: 'Announce from Console' }));
     expect(dialog('Console')).toHaveAttribute('data-focused', 'true');
 

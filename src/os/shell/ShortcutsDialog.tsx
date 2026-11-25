@@ -80,7 +80,10 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {
           </tbody>
         </table>
         <h3 className="os-help__heading">Command line</h3>
-        <p>Type a word and press Enter. The word GO at the end is optional.</p>
+        <p>
+          The GO tile on the dock opens the launcher. Type a word and press Enter. The word GO at
+          the end is optional.
+        </p>
         <ul className="os-help__words">
           {keyBarEntries().map((entry) => (
             <li key={entry.word}>
@@ -89,8 +92,8 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {
           ))}
         </ul>
         <p>
-          Also: NEXT, PREV, CLOSE, SNAP LEFT, SNAP RIGHT, SNAP FULL, SNAP RESTORE, DESK, PAPER and
-          HELP. A symbol from the watchlist opens that project, unless an app owns the word: then
+          Also: NEXT, PREV, CLOSE, TILE, SNAP LEFT, SNAP RIGHT, SNAP FULL, SNAP RESTORE, DESK, PAPER
+          and HELP. A symbol from the book opens that project, unless an app owns the word: then
           the app opens.
         </p>
       </div>

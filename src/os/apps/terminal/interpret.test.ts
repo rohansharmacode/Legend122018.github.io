@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { site, type Site } from '../../../content/site';
-import { COMMAND_WORDS, HELP, interpret, noAnswerLine, type CommandResult } from './interpret';
+import {
+  COMMAND_WORDS,
+  HELP,
+  READY,
+  interpret,
+  noAnswerLine,
+  type CommandResult,
+} from './interpret';
+import { ticketRows, ticketText } from './text';
 import { buildTree, treeLines } from './tree';
 
 function run(input: string, content: Site = site): CommandResult {
@@ -36,6 +44,86 @@ describe('interpret: printing commands', () => {
   it('keeps the egg out of help', () => {
     expect(HELP.join('\n').toLowerCase()).not.toContain('sprt');
     expect(COMMAND_WORDS).not.toContain('sprt');
+  });
+
+  it('lists ticket and tile in help', () => {
+    expect(HELP).toContain('  ticket        the desk ticket: role, results, stack, links');
+    expect(HELP).toContain('  tile          arrange open windows side by side');
+    expect(COMMAND_WORDS).toContain('ticket');
+    expect(COMMAND_WORDS).toContain('tile');
+  });
+
+  it('prints the desk ticket as one card line and the closing line', () => {
+    const result = run('ticket');
+    expect(result.action).toBeUndefined();
+    expect(result.lines).toHaveLength(2);
+    expect(result.lines[0]).toEqual({ text: 'RS DESK', ticket: ticketRows(site) });
+    expect(result.lines[1]).toEqual({ text: READY });
+    expect(READY).toBe('Type help for the list. Try MM GO or CHESS GO.');
+    // Case does not matter, and GO at the end changes nothing: no app owns the word.
+    expect(run('TICKET')).toEqual(result);
+    expect(run('ticket go')).toEqual(result);
+  });
+
+  it('takes no argument for ticket', () => {
+    expect(text('ticket now')).toEqual(['"ticket now" is not a listed symbol or command. Type help.']);
+  });
+
+  it('builds every ticket value from the content model', () => {
+    const rows = ticketRows(site);
+    expect(rows.map((row) => row.key)).toEqual([
+      'ROLE',
+      'COURSE',
+      'SEAT',
+      'LAST',
+      'NOW',
+      'STACK',
+      'MAIL',
+      'GITHUB',
+      'LINKEDIN',
+    ]);
+    const row = (key: string) => rows.find((item) => item.key === key)?.values ?? [];
+    expect(row('ROLE')).toEqual([{ text: 'Engineering student at Imperial College London' }]);
+    expect(site.identity.headline.startsWith(`${row('ROLE')[0]?.text},`)).toBe(true);
+    expect(row('COURSE')).toEqual([{ text: site.education[0]?.course }]);
+    expect(row('SEAT')).toEqual([
+      { text: "Quantitative Trader/Researcher, Queen's Tower Exchange" },
+    ]);
+    expect(row('LAST')).toEqual([
+      { figure: '1ST', text: 'RoboMasters robotics hackathon' },
+      { figure: '4/500', text: 'AI Chessathon' },
+      { figure: '10/1310', text: 'Cambridge Battlecode' },
+      { figure: '4/~200', text: 'Accel AI Innovate' },
+    ]);
+    expect(row('LAST').map((value) => value.text)).toEqual(
+      site.headlineResults.map((result) => result.event),
+    );
+    expect(row('NOW')).toEqual([{ text: 'PHAIS milkwars bot competition. In progress.' }]);
+    expect(row('STACK')).toEqual([{ text: 'Python, C++, Swift, TypeScript, SQL, Git, pytest' }]);
+    expect(row('MAIL')).toEqual([
+      { text: site.identity.email, href: `mailto:${site.identity.email}` },
+    ]);
+    expect(row('GITHUB')).toEqual([
+      { text: 'github.com/rohansharmacode', href: 'https://github.com/rohansharmacode' },
+    ]);
+    expect(row('LINKEDIN')).toEqual([
+      {
+        text: 'linkedin.com/in/rohan-sharma-75091328b',
+        href: 'https://www.linkedin.com/in/rohan-sharma-75091328b/',
+      },
+    ]);
+  });
+
+  it('leaves out a ticket row that has nothing to show', () => {
+    const bare: Site = { ...site, competitions: [], skills: [], links: [], experience: [] };
+    expect(ticketRows(bare).map((row) => row.key)).toEqual(['ROLE', 'COURSE', 'LAST']);
+  });
+
+  it('gives the ticket as plain text too', () => {
+    const lines = ticketText(ticketRows(site));
+    expect(lines[0]).toBe('ROLE      Engineering student at Imperial College London');
+    expect(lines).toContain('LAST      1ST  RoboMasters robotics hackathon');
+    expect(lines).toContain('          4/500  AI Chessathon');
   });
 
   it('prints the name and the headline for intro', () => {

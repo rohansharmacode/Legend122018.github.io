@@ -36,6 +36,8 @@ export interface RenderAppOptions {
   args?: AppArgs;
   /** Pass a mock made with createMockOs to set reducedMotion or replace a method. */
   os?: MockOsApi;
+  /** An element already in the page to render into, for example a stand-in window frame. */
+  container?: HTMLElement;
 }
 
 export interface RenderAppResult extends RenderResult {
@@ -48,6 +50,9 @@ export function renderApp(App: AppComponent, options: RenderAppOptions = {}): Re
   const os = options.os ?? createMockOs();
   const windowId = options.windowId ?? 'test-window';
   const props = options.args ? { windowId, os, args: options.args } : { windowId, os };
-  const result = render(<App {...props} />);
+  const result = render(
+    <App {...props} />,
+    options.container ? { container: options.container } : undefined,
+  );
   return Object.assign(result, { os, windowId });
 }

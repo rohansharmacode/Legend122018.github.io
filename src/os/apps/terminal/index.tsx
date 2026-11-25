@@ -1,5 +1,6 @@
 /*
  * Console (CLI). A command line over the content model.
+ * It opens on the desk ticket: the "ticket" command, run once, with no typing effect.
  * The output is a role="log" region and the input is a real, labelled text input.
  * interpret.ts decides what a line means. This file shows the result and carries out the action.
  * There is no typewriter effect. Only the "sprt" egg prints over time, and only with motion allowed.
@@ -19,9 +20,11 @@ import { sendShellCommand } from '../../shell/commands';
 import type { AppProps } from '../../types';
 import { complete } from './complete';
 import { EMPTY_HISTORY, newer, older, record } from './history';
-import { READY, interpret, noAnswerLine } from './interpret';
+import { BOOT_COMMAND, PROMPT, interpret, noAnswerLine } from './interpret';
 import { runSprt, sprtText } from './sprt';
-import { out, type OutputLine } from './text';
+import { TICKET_TITLE, out, type OutputLine, type TicketRow, type TicketValue } from './text';
+import { PixelIcon } from '../../shared/PixelIcon';
+import { EMBLEM } from '../../shared/pixelArt';
 import './terminal.css';
 
 interface LogLine extends OutputLine {
@@ -37,7 +40,17 @@ interface WaitingGroup {
 }
 
 /** Buttons for the common commands. A press runs the command. */
-const CHIPS: readonly string[] = ['help', 'intro', 'current', 'book', 'tape', 'files', 'links', 'flat'];
+const CHIPS: readonly string[] = [
+  'help',
+  'ticket',
+  'intro',
+  'current',
+  'book',
+  'tape',
+  'files',
+  'links',
+  'flat',
+];
 
 /** Oldest lines drop off after this many. */
 const LOG_LIMIT = 400;
@@ -71,16 +84,72 @@ function LineText({ line }: { line: OutputLine }) {
   );
 }
 
+function TicketValueText({ value }: { value: TicketValue }) {
+  if (!value.href) {
+    return <>{value.text}</>;
+  }
+  if (/^https?:/.test(value.href)) {
+    return (
+      <a href={value.href} target="_blank" rel="noreferrer noopener">
+        {value.text}
+        <span className="visually-hidden"> (opens in a new tab)</span>
+      </a>
+    );
+  }
+  return <a href={value.href}>{value.text}</a>;
+}
+
+/** The desk ticket: the RS emblem beside a list of keys and values. */
+function TicketCard({ rows }: { rows: readonly TicketRow[] }) {
+  return (
+    <div className="terminal-ticket">
+      <PixelIcon art={EMBLEM} size={96} className="terminal-ticket__mark" />
+      <div className="terminal-ticket__body">
+        <div className="terminal-ticket__title">{TICKET_TITLE}</div>
+        <dl className="terminal-ticket__rows">
+          {rows.map((row) => (
+            <div key={row.key} className="terminal-ticket__row">
+              <dt>{row.key}</dt>
+              {row.values.map((value) => (
+                <dd key={`${value.figure ?? ''} ${value.text}`}>
+                  {value.figure ? (
+                    <span className="terminal-ticket__figure">{value.figure}</span>
+                  ) : null}
+                  <span>
+                    <TicketValueText value={value} />
+                  </span>
+                </dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+/** What the Console shows when it opens: the boot command and its output. */
+function bootLog(): LogLine[] {
+  const lines: LogLine[] = [{ id: 0, kind: 'echo', text: `${PROMPT} ${BOOT_COMMAND}` }];
+  for (const line of interpret(BOOT_COMMAND, site).lines) {
+    lines.push({ ...line, id: lines.length, kind: 'out' });
+  }
+  return lines;
+}
+
 export default function TerminalApp({ windowId, os }: AppProps) {
-  const [log, setLog] = useState<LogLine[]>([{ id: 0, kind: 'out', text: READY }]);
+  const [log, setLog] = useState<LogLine[]>(bootLog);
   const [value, setValue] = useState('');
   const history = useRef(EMPTY_HISTORY);
-  const nextId = useRef(1);
+  const nextId = useRef(log.length);
   /** Groups of egg lines still to print, and the timer that prints them. */
   const waiting = useRef<WaitingGroup[]>([]);
   const timer = useRef<number | null>(null);
-  /** True while the end of the log is in view. A visitor who scrolls up to read is left there. */
-  const pinned = useRef(true);
+  /**
+   * True while the end of the log is in view. A visitor who scrolls up to read is left there.
+   * It starts false, so the Console opens on the top of the ticket.
+   */
+  const pinned = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -154,7 +223,7 @@ export default function TerminalApp({ windowId, os }: AppProps) {
         os.announce('Console cleared.');
         return;
       }
-      append([out(`> ${typed}`)], 'echo');
+      append([out(`${PROMPT} ${typed}`)], 'echo');
       append(lines);
 
       switch (action?.type) {
@@ -204,12 +273,32 @@ export default function TerminalApp({ windowId, os }: AppProps) {
   }
 
   // Put the caret in the input when the Console opens, unless focus is busy in another window.
+  // At page load the Console is open behind the focused window. It does not take focus then.
   useEffect(() => {
     const active = document.activeElement;
     const frame = rootRef.current?.closest('[role="dialog"]');
+    if (frame?.getAttribute('data-focused') === 'false') {
+      return;
+    }
     if (!active || active === document.body || frame?.contains(active)) {
       inputRef.current?.focus();
     }
+  }, []);
+
+  // When the window itself is given focus (from the dock, or as the next window down),
+  // pass it on to the input, so the visitor can type at once. Tab still leaves as usual.
+  useEffect(() => {
+    const frame = rootRef.current?.closest('[role="dialog"]');
+    if (!frame) {
+      return;
+    }
+    const onFrameFocus = (event: Event) => {
+      if (event.target === frame) {
+        inputRef.current?.focus();
+      }
+    };
+    frame.addEventListener('focus', onFrameFocus);
+    return () => frame.removeEventListener('focus', onFrameFocus);
   }, []);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -256,17 +345,21 @@ export default function TerminalApp({ windowId, os }: AppProps) {
         tabIndex={0}
         onScroll={onLogScroll}
       >
-        {log.map((line) => (
-          // The log is a polite live region. Egg rows opt out, so a screen reader hears the
-          // header and the verdict and not a queue of checkpoints.
-          <p
-            key={line.id}
-            className={`terminal-line terminal-line--${line.kind}`}
-            aria-live={line.kind === 'row' ? 'off' : undefined}
-          >
-            <LineText line={line} />
-          </p>
-        ))}
+        {log.map((line) =>
+          line.ticket ? (
+            <TicketCard key={line.id} rows={line.ticket} />
+          ) : (
+            // The log is a polite live region. Egg rows opt out, so a screen reader hears the
+            // header and the verdict and not a queue of checkpoints.
+            <p
+              key={line.id}
+              className={`terminal-line terminal-line--${line.kind}`}
+              aria-live={line.kind === 'row' ? 'off' : undefined}
+            >
+              <LineText line={line} />
+            </p>
+          ),
+        )}
       </div>
 
       <form className="terminal-form" onSubmit={onSubmit}>
@@ -274,7 +367,7 @@ export default function TerminalApp({ windowId, os }: AppProps) {
           Console command
         </label>
         <span className="terminal-prompt" aria-hidden="true">
-          &gt;
+          {PROMPT}
         </span>
         <input
           ref={inputRef}
@@ -296,7 +389,8 @@ export default function TerminalApp({ windowId, os }: AppProps) {
         </button>
       </form>
 
-      <p id={hintId} className="terminal-hint">
+      {/* Read out with the input. Not drawn, so the log keeps the room. Help has the same words. */}
+      <p id={hintId} className="visually-hidden">
         Up and Down recall commands. Tab completes a name. With nothing to complete, Tab leaves the
         console.
       </p>

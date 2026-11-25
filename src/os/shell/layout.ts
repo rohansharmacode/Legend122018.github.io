@@ -4,72 +4,68 @@
  */
 import { getApp } from '../registry';
 import { isAppId, type AppArgs, type Size } from '../types';
-import { MARGIN, clampRect, emptyState, wmReducer, type Rect, type Snap, type Win, type WmState } from './wm';
+import {
+  FLOAT_MIN_WIDTH,
+  MARGIN,
+  clampRect,
+  emptyState,
+  wmReducer,
+  type Rect,
+  type Snap,
+  type Win,
+  type WmState,
+} from './wm';
 
 /** localStorage key for the saved layout. */
 export const LAYOUT_KEY = 'os-layout';
+/** Layouts saved by the tiled desk (version 1) are dropped, so everyone meets the new first screen. */
+const LAYOUT_VERSION = 2;
 
-/** Heights of the status bar, the command line and the key bar. shell.css uses the same values. */
-const BARS_HEIGHT = 36 + 40 + 32;
-/** A workspace at least this wide gets the tiled layout of three windows. */
-const TILE_MIN_WIDTH = 960;
-
-/** Width of the watchlist rail for a page width. shell.css uses the same steps. */
-export function railWidth(pageWidth: number): number {
-  if (pageWidth < 960) {
-    return 0;
-  }
-  return pageWidth < 1280 ? 176 : 296;
-}
+/**
+ * Height taken by the status bar (36px) and by the dock with its gaps (56px and two of 8px).
+ * shell.css uses the same values.
+ */
+const BARS_HEIGHT = 36 + 72;
+/** From this width the first screen uses the wider gaps of the 1440px drawing. */
+const WIDE_WIDTH = 1280;
 
 /** A first guess at the workspace size, before the element is measured. */
 export function estimateWorkspace(page: Size): Size {
   return {
-    width: Math.max(320, page.width - railWidth(page.width)),
+    width: Math.max(320, page.width),
     height: Math.max(240, page.height - BARS_HEIGHT),
   };
 }
 
 /**
- * The default layout. A wide workspace gets the Tear Sheet on the left with the results
- * and the order book stacked on the right. A narrow one gets the Tear Sheet alone, maximised.
- * The Tear Sheet has the focus in both.
+ * The first screen. A wide workspace gets two floating windows: the Console on the left,
+ * clear of the desktop icons, and the Tear Sheet beside it. A narrow one gets the
+ * Tear Sheet alone, maximised. The Tear Sheet has the focus in both.
+ *
+ * The sizes come from the retro addendum. In workspace pixels:
+ *   1440 by 792 (a 1440x900 page): Console 120,20 556x520. Tear Sheet 692,20 636x752.
+ *   1024 by 660 (a 1024x768 page): Console 112,16 400x452. Tear Sheet 524,16 488x636.
  */
 export function defaultLayout(viewport: Size): WmState {
-  if (viewport.width < TILE_MIN_WIDTH) {
+  if (viewport.width < FLOAT_MIN_WIDTH) {
     const opened = wmReducer(emptyState(viewport), { type: 'open', appId: 'home' });
     return wmReducer(opened, { type: 'snap', id: 'home', snap: 'max' });
   }
-  // Proportions from the spec: 640 and 488 wide, 380 and 388 high.
-  // On a small desk the right column and its lower window get their minimum size first,
-  // so the tiles do not overlap.
-  const upper = getApp('results').minSize;
-  const lower = getApp('orderbook').minSize;
-  const innerWidth = viewport.width - 3 * MARGIN;
-  const innerHeight = viewport.height - 3 * MARGIN;
-  const rightWidth = Math.max(
-    innerWidth - Math.round((innerWidth * 640) / 1128),
-    upper.width,
-    lower.width,
-  );
-  const leftWidth = innerWidth - rightWidth;
-  const lowerHeight = Math.max(innerHeight - Math.round((innerHeight * 380) / 768), lower.height);
-  const topHeight = innerHeight - lowerHeight;
-  const rightX = 2 * MARGIN + leftWidth;
-  const tiles: [Win['appId'], Rect][] = [
-    ['results', { x: rightX, y: MARGIN, width: innerWidth - leftWidth, height: topHeight }],
-    [
-      'orderbook',
-      {
-        x: rightX,
-        y: 2 * MARGIN + topHeight,
-        width: innerWidth - leftWidth,
-        height: innerHeight - topHeight,
-      },
-    ],
-    ['home', { x: MARGIN, y: MARGIN, width: leftWidth, height: viewport.height - 2 * MARGIN }],
+  const wide = viewport.width >= WIDE_WIDTH;
+  const left = wide ? 120 : 112;
+  const top = wide ? 20 : 16;
+  const gap = wide ? 16 : 12;
+  const room = viewport.width - left - gap - 12;
+  const sheetWidth = Math.min(636, Math.round(room * 0.55));
+  const consoleWidth = Math.min(556, room - sheetWidth);
+  const sheetHeight = Math.min(752, viewport.height - top - MARGIN);
+  const consoleHeight = Math.min(520, Math.round(sheetHeight * 0.71));
+  // In reading order, which is also the Tab order. The Tear Sheet is on top.
+  const frames: [Win['appId'], Rect][] = [
+    ['terminal', { x: left, y: top, width: consoleWidth, height: consoleHeight }],
+    ['home', { x: left + consoleWidth + gap, y: top, width: sheetWidth, height: sheetHeight }],
   ];
-  const windows = tiles.map(([appId, rect], index): Win => {
+  const windows = frames.map(([appId, rect], index): Win => {
     const app = getApp(appId);
     return {
       id: appId,
@@ -80,8 +76,6 @@ export function defaultLayout(viewport: Size): WmState {
       z: index + 1,
     };
   });
-  // Tab order follows the reading order: the Tear Sheet first.
-  windows.unshift(...windows.splice(2, 1));
   return { windows, viewport, nextZ: windows.length + 1 };
 }
 
@@ -101,7 +95,7 @@ export function serialiseLayout(state: WmState): string {
     z: win.z,
     ...(win.args ? { args: win.args } : {}),
   }));
-  return JSON.stringify({ v: 1, windows });
+  return JSON.stringify({ v: LAYOUT_VERSION, windows });
 }
 
 const SNAPS: readonly string[] = ['none', 'left', 'right', 'max'];
@@ -149,7 +143,7 @@ export function restoreLayout(raw: string | null | undefined, viewport: Size): W
   } catch {
     return null;
   }
-  if (!isRecord(data) || data.v !== 1 || !Array.isArray(data.windows)) {
+  if (!isRecord(data) || data.v !== LAYOUT_VERSION || !Array.isArray(data.windows)) {
     return null;
   }
   const windows: Win[] = [];

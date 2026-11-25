@@ -55,6 +55,10 @@ test.describe('plain view on a phone, 390x844', () => {
     expect(scripts.length).toBeLessThanOrEqual(1);
     expect(styles.length).toBeLessThanOrEqual(1);
     expect(seen.requests.filter((url) => /\/(main|client|registry)\.[\w-]+\.js$/.test(url))).toEqual([]);
+    // The desk faces and the wallpaper stay behind too.
+    expect(seen.requests.filter((url) => /pixelify|doto|wallpaper/i.test(url))).toEqual([]);
+    expect(await page.locator('.os-wallpaper, .os-dock').count()).toBe(0);
+    expect(await page.content()).not.toContain('Candle Row');
     expect(thirdParty(seen.requests, baseURL ?? '')).toEqual([]);
     expect(seen.errors).toEqual([]);
 

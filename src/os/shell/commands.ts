@@ -3,11 +3,11 @@
  * It is pure: Shell.tsx carries out the effect.
  *
  * Any app can send the same text to the shell with sendShellCommand, for example the
- * terminal for "next", "close", "snap left" or "paper". The reply comes back as a string.
+ * terminal for "next", "close", "snap left", "tile" or "paper". The reply comes back as a string.
  */
 import { findByMnemonic, getApp, registry } from '../registry';
 import type { AppArgs, AppId } from '../types';
-import { findInstrument } from './instruments';
+import { findInstrument } from '../shared/instruments';
 import { topWindow, type Snap, type WmState } from './wm';
 
 export type Theme = 'desk' | 'paper';
@@ -17,6 +17,7 @@ export type Effect =
   | { type: 'focus'; id: string }
   | { type: 'close'; id: string }
   | { type: 'snap'; id: string; snap: Snap }
+  | { type: 'tile' }
   | { type: 'theme'; theme: Theme }
   | { type: 'plain' }
   | { type: 'help' };
@@ -108,6 +109,16 @@ export function runCommand(input: string, state: WmState, from?: string): Comman
         return { message: 'No open windows.' };
       }
       return { message: `Closed ${targetName}.`, effect: { type: 'close', id: target.id } };
+    case 'TILE': {
+      const count = state.windows.length;
+      if (count === 0) {
+        return { message: 'No open windows.' };
+      }
+      return {
+        message: `Tiled ${count} ${count === 1 ? 'window' : 'windows'}.`,
+        effect: { type: 'tile' },
+      };
+    }
     case 'SNAP': {
       const snap = second ? SNAP_WORDS[second] : undefined;
       if (!snap) {
@@ -138,7 +149,7 @@ export function runCommand(input: string, state: WmState, from?: string): Comman
 function openListing(symbol: string): CommandResult {
   const instrument = findInstrument(symbol);
   if (!instrument) {
-    return { message: `No instrument "${symbol}". The watchlist has the symbols.` };
+    return { message: `No instrument "${symbol}". The Book in the Tear Sheet has the symbols.` };
   }
   return {
     message: `Opened ${getApp(LISTING_APP).title}: ${instrument.sym}.`,
@@ -146,7 +157,7 @@ function openListing(symbol: string): CommandResult {
   };
 }
 
-/** One entry of the key bar: a mnemonic and the name it opens. */
+/** One entry of the launcher list: a mnemonic and the name it opens. */
 export interface KeyBarEntry {
   word: string;
   name: string;

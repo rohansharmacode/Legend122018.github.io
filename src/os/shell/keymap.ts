@@ -104,26 +104,25 @@ export interface Shortcut {
 /** The list shown in the shortcuts dialog. */
 export const SHORTCUTS: readonly Shortcut[] = [
   {
-    action: 'Open launcher (focus the command line)',
+    action: 'Open launcher (the command line)',
     chords: [
       ['Ctrl', 'K'],
       ['Cmd', 'K'],
     ],
-    note: 'Esc returns to the last window.',
-    buttons: [],
-    also: 'No button. Click the command line, or Tab to it.',
+    note: 'Esc closes it and goes back.',
+    buttons: ['Launcher'],
   },
   {
     action: 'Next window',
     chords: [['Alt', '.']],
     buttons: [],
-    also: 'No button. The key bar focuses any app. Or type NEXT.',
+    also: 'No button. The dock focuses any app. Or type NEXT.',
   },
   {
     action: 'Previous window',
     chords: [['Alt', ',']],
     buttons: [],
-    also: 'No button. The key bar focuses any app. Or type PREV.',
+    also: 'No button. The dock focuses any app. Or type PREV.',
   },
   { action: 'Close window', chords: [['Alt', 'W']], buttons: ['Close'] },
   {

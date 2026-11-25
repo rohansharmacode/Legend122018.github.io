@@ -26,13 +26,75 @@
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* The ticket changes shape with the width of the log, not of the page. */
+  container-type: inline-size;
+}
+
+/* The desk ticket: the emblem on the left, keys and values beside it. */
+.terminal-ticket {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin: var(--space-2) 0;
+}
+
+.terminal-ticket__body {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.terminal-ticket__title {
+  color: var(--accent);
+  font-family: var(--font-pixel);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+
+.terminal-ticket__rows,
+.terminal-ticket__rows dd {
+  margin: 0;
+}
+
+/* Keys in one column, values in the next. A second value sits under the first. */
+.terminal-ticket__row {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+.terminal-ticket__row dt {
+  color: var(--accent-2);
+  font-weight: 700;
+}
+
+.terminal-ticket__row dd {
+  grid-column: 2;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.terminal-ticket__figure {
+  flex: none;
+  width: 7ch;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* In a narrow log the emblem sits above the lines. */
+@container (max-width: 26rem) {
+  .terminal-ticket {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
 }
 
 .terminal-line {
-  min-height: 1.5em;
+  min-height: 1.4em;
   margin: 0;
 }
 
@@ -57,18 +119,12 @@
 .terminal-prompt {
   color: var(--accent);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .terminal-input {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.terminal-hint {
-  flex: none;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 
 .terminal-chips {

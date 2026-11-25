@@ -6,6 +6,8 @@ import { getApp } from '../../registry';
 import { COMMAND_EVENT, type CommandEventDetail } from '../../shell/commands';
 import { createMockOs, renderApp } from '../../testing';
 import TerminalApp from './index';
+import { BOOT_COMMAND, HELP, PROMPT, READY } from './interpret';
+import { ticketRows } from './text';
 import { runSprt } from './sprt';
 import { seededRandom } from './sprt.testutil';
 
@@ -17,8 +19,13 @@ function input(): HTMLInputElement {
   return screen.getByRole('textbox', { name: 'Console command' });
 }
 
+/** The echo of the command the Console runs when it opens. */
+const BOOT_ECHO = `${PROMPT} ${BOOT_COMMAND}`;
+
+/** The lines of the log as text, without the echo of the boot command. */
 function logLines(): string[] {
-  return Array.from(log().querySelectorAll('p')).map((line) => line.textContent ?? '');
+  const lines = Array.from(log().querySelectorAll('p')).map((line) => line.textContent ?? '');
+  return lines[0] === BOOT_ECHO ? lines.slice(1) : lines;
 }
 
 async function type(user: ReturnType<typeof userEvent.setup>, command: string) {
@@ -34,7 +41,7 @@ describe('Console', () => {
   it('renders its title, a log with the ready line, a labelled input and a Run button', () => {
     renderApp(TerminalApp);
     expect(screen.getByRole('heading', { name: getApp('terminal').title })).toBeInTheDocument();
-    expect(logLines()).toEqual(['Console ready. Type help for the list.']);
+    expect(logLines()).toEqual([READY]);
     expect(input()).toHaveAttribute('type', 'text');
     expect(input()).toHaveAccessibleDescription(/Tab leaves the console/);
     expect(screen.getByRole('button', { name: 'Run' })).toHaveAttribute('type', 'submit');
@@ -45,8 +52,8 @@ describe('Console', () => {
     renderApp(TerminalApp);
     await type(user, 'intro');
     expect(logLines()).toEqual([
-      'Console ready. Type help for the list.',
-      '> intro',
+      READY,
+      'desk:/ > intro',
       site.identity.name,
       site.identity.headline,
     ]);
@@ -59,7 +66,7 @@ describe('Console', () => {
     renderApp(TerminalApp);
     await user.type(input(), 'quote MMSIM');
     await user.click(screen.getByRole('button', { name: 'Run' }));
-    expect(logLines()[1]).toBe('> quote MMSIM');
+    expect(logLines()[1]).toBe('desk:/ > quote MMSIM');
     expect(logLines()[2]).toMatch(/^MMSIM {2}Market-making simulator\. /);
   });
 
@@ -75,7 +82,7 @@ describe('Console', () => {
     renderApp(TerminalApp);
     await type(user, 'help');
     expect(logLines()).toContain('Tab leaves the console. Up and Down recall commands.');
-    expect(logLines()).toHaveLength(2 + 18);
+    expect(logLines()).toHaveLength(2 + HELP.length);
   });
 
   it('shows unknown input with a pointer to help', async () => {
@@ -91,6 +98,7 @@ describe('Console', () => {
     const chips = screen.getByRole('group', { name: 'Common commands' });
     expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
       'help',
+      'ticket',
       'intro',
       'current',
       'book',
@@ -100,13 +108,15 @@ describe('Console', () => {
       'flat',
     ]);
     await user.click(within(chips).getByRole('button', { name: 'tape' }));
-    expect(logLines()[1]).toBe('> tape');
+    expect(logLines()[1]).toBe('desk:/ > tape');
     expect(logLines()).toHaveLength(2 + 8);
   });
 
   it('shows the links as real links', async () => {
     const user = userEvent.setup();
     renderApp(TerminalApp);
+    // The ticket has the same links. Clear it, so only the lines of this command are left.
+    await type(user, 'flat');
     await type(user, 'links');
     expect(within(log()).getByRole('link', { name: site.identity.email })).toHaveAttribute(
       'href',
@@ -116,6 +126,109 @@ describe('Console', () => {
     expect(github).toHaveAttribute('href', 'https://github.com/rohansharmacode');
     expect(github).toHaveAttribute('target', '_blank');
     expect(github).toHaveAttribute('rel', expect.stringContaining('noopener'));
+  });
+});
+
+describe('Console ticket', () => {
+  function cards(): HTMLElement[] {
+    return Array.from(log().querySelectorAll<HTMLElement>('.terminal-ticket'));
+  }
+
+  it('opens on the desk ticket: the echo, the card with the emblem, then the closing line', () => {
+    renderApp(TerminalApp);
+    const children = Array.from(log().children);
+    expect(children.map((item) => item.className)).toEqual([
+      'terminal-line terminal-line--echo',
+      'terminal-ticket',
+      'terminal-line terminal-line--out',
+    ]);
+    expect(children[0]).toHaveTextContent('desk:/ > ticket');
+    expect(children[2]).toHaveTextContent(READY);
+    const card = cards()[0] as HTMLElement;
+    // The emblem is decoration. It is drawn from pixel rects at four times its 24 pixel grid.
+    const emblem = card.querySelector('svg');
+    expect(emblem).toHaveAttribute('aria-hidden', 'true');
+    expect(emblem).toHaveAttribute('width', '96');
+    expect(emblem?.querySelectorAll('rect').length).toBeGreaterThan(20);
+    expect(within(card).getByText('RS DESK')).toBeInTheDocument();
+  });
+
+  it('shows every key with its values from the content model', () => {
+    renderApp(TerminalApp);
+    const card = cards()[0] as HTMLElement;
+    const rows = ticketRows(site);
+    expect(within(card).getAllByRole('term').map((term) => term.textContent)).toEqual(
+      rows.map((row) => row.key),
+    );
+    const values = within(card).getAllByRole('definition');
+    expect(values).toHaveLength(rows.reduce((sum, row) => sum + row.values.length, 0));
+    for (const row of rows) {
+      for (const value of row.values) {
+        expect(card).toHaveTextContent(value.text);
+      }
+    }
+  });
+
+  it('makes the email address and the two profiles real links', () => {
+    renderApp(TerminalApp);
+    const links = within(cards()[0] as HTMLElement).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      `mailto:${site.identity.email}`,
+      site.links.find((link) => link.id === 'github')?.href,
+      site.links.find((link) => link.id === 'linkedin')?.href,
+    ]);
+    expect(links[0]).not.toHaveAttribute('target');
+    expect(links[1]).toHaveAttribute('target', '_blank');
+    expect(links[1]?.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('prints the card again when ticket is typed, and keeps the boot run out of the history', async () => {
+    const user = userEvent.setup();
+    renderApp(TerminalApp);
+    // Nothing to recall yet: the Console ran the boot command, not the visitor.
+    await user.click(input());
+    await user.keyboard('{ArrowUp}');
+    expect(input()).toHaveValue('');
+    await type(user, 'ticket');
+    expect(cards()).toHaveLength(2);
+    expect(logLines().filter((line) => line === READY)).toHaveLength(2);
+  });
+
+  it('does not take keyboard focus when it opens behind the focused window', () => {
+    const frame = document.createElement('section');
+    frame.setAttribute('role', 'dialog');
+    frame.setAttribute('data-focused', 'false');
+    document.body.append(frame);
+    renderApp(TerminalApp, { container: frame });
+    expect(input()).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+    frame.remove();
+  });
+
+  it('passes focus on to the input when its window is focused later', () => {
+    const frame = document.createElement('section');
+    frame.setAttribute('role', 'dialog');
+    frame.setAttribute('data-focused', 'false');
+    frame.tabIndex = -1;
+    document.body.append(frame);
+    renderApp(TerminalApp, { container: frame });
+    expect(input()).not.toHaveFocus();
+    act(() => frame.focus());
+    expect(input()).toHaveFocus();
+    // Focus that lands on something inside the window is left alone.
+    act(() => log().focus());
+    expect(log()).toHaveFocus();
+    frame.remove();
+  });
+
+  it('takes keyboard focus when it opens in the focused window', () => {
+    const frame = document.createElement('section');
+    frame.setAttribute('role', 'dialog');
+    frame.setAttribute('data-focused', 'true');
+    document.body.append(frame);
+    renderApp(TerminalApp, { container: frame });
+    expect(input()).toHaveFocus();
+    frame.remove();
   });
 });
 
@@ -185,14 +298,14 @@ describe('Console actions', () => {
       await type(user, 'paper');
       await type(user, 'close');
       expect(logLines()).toEqual([
-        'Console ready. Type help for the list.',
-        '> next',
+        READY,
+        'desk:/ > next',
         'Focus: Tape.',
-        '> SNAP Left',
+        'desk:/ > SNAP Left',
         'Snapped Tape left.',
-        '> paper',
+        'desk:/ > paper',
         'Theme: paper.',
-        '> close',
+        'desk:/ > close',
         'Closed Tape.',
       ]);
       expect(seen).toEqual([
@@ -259,7 +372,7 @@ describe('Console keyboard', () => {
     renderApp(TerminalApp);
     await type(user, 'intro');
     await user.keyboard('{ArrowUp}{Enter}');
-    expect(logLines().filter((line) => line === '> intro')).toHaveLength(2);
+    expect(logLines().filter((line) => line === 'desk:/ > intro')).toHaveLength(2);
   });
 
   it('completes with Tab when there is text to complete, and keeps focus', async () => {
@@ -298,7 +411,8 @@ describe('Console keyboard', () => {
     await user.keyboard('qu');
     await user.tab({ shift: true });
     expect(input()).toHaveValue('qu');
-    expect(log()).toHaveFocus();
+    // Back into the log: on its last link while the ticket is there.
+    expect(log().contains(document.activeElement)).toBe(true);
   });
 
   it('completes on the first Tab and leaves on the second', async () => {
@@ -358,7 +472,7 @@ describe('Console egg', () => {
     submit('sprt');
     const lines = logLines();
     expect(lines).toHaveLength(5);
-    expect(lines[1]).toBe('> sprt');
+    expect(lines[1]).toBe('desk:/ > sprt');
     expect(lines[2]).toBe('Sequential test on a simulated coin. Demo only, not match data.');
     expect(lines[3]).toMatch(/^Accept H[01] after \d+ flips \(simulated\)\.$/);
     expect(lines[4]).toBe('The chess engine gates each change on a test like this.');
@@ -405,7 +519,7 @@ describe('Console egg', () => {
     const lines = logLines();
     const verdict = lines.findIndex((line) => line.startsWith('Accept H'));
     expect(verdict).toBeGreaterThan(2);
-    expect(lines.indexOf('> intro')).toBe(verdict + 2);
+    expect(lines.indexOf('desk:/ > intro')).toBe(verdict + 2);
     // Rows printed in a rush are still quiet. Nothing else is.
     const quiet = Array.from(log().querySelectorAll('p[aria-live="off"]'));
     expect(quiet.map((line) => line.textContent)).toEqual(

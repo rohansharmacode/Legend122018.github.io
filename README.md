@@ -61,13 +61,14 @@ The custom domain is kept by `public/CNAME`, which the build copies into `dist/`
 
 ### Fonts
 
-All three fonts are under the SIL Open Font License 1.1. They are installed from Fontsource packages and served from this site.
+All four fonts are under the SIL Open Font License 1.1. They are installed from Fontsource packages and served from this site.
 
 | Font | Used for | Package |
 |---|---|---|
 | Instrument Sans | Body text | `@fontsource-variable/instrument-sans` |
 | Atkinson Hyperlegible Mono | Tables, figures, window chrome | `@fontsource-variable/atkinson-hyperlegible-mono` |
 | Doto | Large figures in the desk view | `@fontsource-variable/doto` |
+| Pixelify Sans | Window titles and dock labels in the desk view | `@fontsource-variable/pixelify-sans` |
 
 ### Libraries in the built site
 

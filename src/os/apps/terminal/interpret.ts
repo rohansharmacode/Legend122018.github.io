@@ -10,6 +10,7 @@ import type { Site } from '../../../content/site';
 import type { AppArgs, AppId } from '../../types';
 import { APPS, LISTING_ID, LISTING_MNEMONIC, appName, findInstrument } from './names';
 import {
+  TICKET_TITLE,
   bookLines,
   currentLines,
   introLines,
@@ -17,6 +18,7 @@ import {
   out,
   quoteLine,
   tapeLines,
+  ticketRows,
   type OutputLine,
 } from './text';
 import { buildTree, lookUp, treeLines } from './tree';
@@ -37,11 +39,19 @@ export interface CommandResult {
   action?: ConsoleAction;
 }
 
-export const READY = 'Console ready. Type help for the list.';
+/** The prompt of the Console. It starts each echoed line. */
+export const PROMPT = 'desk:/ >';
+
+/** The line under the ticket. It closes the first screen of the Console. */
+export const READY = 'Type help for the list. Try MM GO or CHESS GO.';
+
+/** The command the Console runs once when it opens. */
+export const BOOT_COMMAND = 'ticket';
 
 export const HELP: readonly string[] = [
   'Commands',
   '  help          this list',
+  '  ticket        the desk ticket: role, results, stack, links',
   '  intro         name and headline',
   '  current       work in progress',
   '  links         email, GitHub, LinkedIn',
@@ -54,6 +64,7 @@ export const HELP: readonly string[] = [
   '  next, prev    switch window',
   '  close         close the focused window',
   '  snap SIDE     left, right, full or restore',
+  '  tile          arrange open windows side by side',
   '  desk, paper   switch theme',
   '  plain         open the plain view',
   '  flat          clear this console',
@@ -63,6 +74,7 @@ export const HELP: readonly string[] = [
 /** Commands that take no argument and need nothing but the content. */
 const PRINTERS: Readonly<Record<string, (content: Site) => OutputLine[]>> = {
   help: () => HELP.map(out),
+  ticket: ticketLines,
   intro: introLines,
   current: currentLines,
   links: linkLines,
@@ -70,6 +82,11 @@ const PRINTERS: Readonly<Record<string, (content: Site) => OutputLine[]>> = {
   tape: tapeLines,
   files: (content) => treeLines(buildTree(content)).map(out),
 };
+
+/** The desk ticket and the line under it. The log draws the first line as a card. */
+export function ticketLines(content: Site): OutputLine[] {
+  return [{ text: TICKET_TITLE, ticket: ticketRows(content) }, out(READY)];
+}
 
 function shell(input: string): CommandResult {
   return { lines: [], action: { type: 'shell', input } };
@@ -80,6 +97,7 @@ const SIMPLE_ACTIONS: Readonly<Record<string, () => CommandResult>> = {
   next: () => shell('next'),
   prev: () => shell('prev'),
   close: () => shell('close'),
+  tile: () => shell('tile'),
   desk: () => shell('desk'),
   paper: () => shell('paper'),
   plain: () => ({
@@ -98,6 +116,7 @@ export const SNAP_WORDS: readonly string[] = ['left', 'right', 'full', 'restore'
 /** Every command in help, in help order, plus the alias "clear". */
 export const COMMAND_WORDS: readonly string[] = [
   'help',
+  'ticket',
   'intro',
   'current',
   'links',
@@ -110,6 +129,7 @@ export const COMMAND_WORDS: readonly string[] = [
   'prev',
   'close',
   'snap',
+  'tile',
   'desk',
   'paper',
   'plain',

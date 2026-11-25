@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getApp } from '../../registry';
 import { renderApp } from '../../testing';
-import FilesApp from './index';
+import FilesApp, { initialTree } from './index';
 import { deskTree } from '../../shared/deskTree';
 
 function selectedName(): string | null {
@@ -112,5 +112,32 @@ describe('Cabinet', () => {
     const { os } = renderApp(FilesApp);
     fireEvent.doubleClick(screen.getByText('wire.txt'));
     expect(os.openApp).toHaveBeenCalledWith('viewer', { path: 'wire.txt' });
+  });
+});
+
+describe('Cabinet opened at a path', () => {
+  it('opens at a folder from a desktop icon: expanded and selected', () => {
+    renderApp(FilesApp, { args: { path: 'tape' } });
+    const tree = screen.getByRole('tree');
+    const tape = within(tree).getByRole('treeitem', { name: /^tape\// });
+    expect(tape).toHaveAttribute('aria-expanded', 'true');
+    expect(tape).toHaveAttribute('aria-selected', 'true');
+    expect(within(tree).getByRole('treeitem', { name: /^book\// })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(tree.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('opens the folder that holds a file and selects the file', () => {
+    const state = initialTree('book/mmsim.inst');
+    expect([...state.expanded]).toEqual(['book']);
+    expect(state.selected).toBe('book/mmsim.inst');
+    expect(initialTree('desk:/Wire.txt')).toEqual({ expanded: new Set(), selected: 'wire.txt' });
+  });
+
+  it('falls back to the usual start for an unknown path', () => {
+    expect(initialTree('nowhere')).toEqual(initialTree(undefined));
+    expect(initialTree(undefined).selected).toBe(deskTree[0]?.path);
   });
 });

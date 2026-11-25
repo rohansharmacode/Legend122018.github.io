@@ -13,7 +13,11 @@ export const MARGIN = 8;
 /** Distance of one arrow key press in move mode or resize mode. */
 export const STEP = 16;
 /** Offset between windows that open one after another. */
-const CASCADE = 28;
+const CASCADE = 24;
+/** A workspace at least this wide floats its windows beside the desktop icons. */
+export const FLOAT_MIN_WIDTH = 960;
+/** Where the cascade starts on such a workspace, so a new window does not cover the icons. */
+export const ICONS_CLEAR = 112;
 
 export interface Rect {
   x: number;
@@ -57,6 +61,7 @@ export type WmAction =
   | { type: 'toggleMax'; id: string }
   | { type: 'setTitle'; id: string; title: string }
   | { type: 'setGeometry'; id: string; rect: Rect; snap: Snap }
+  | { type: 'tile' }
   | { type: 'viewport'; size: Size };
 
 function clamp(value: number, low: number, high: number): number {
@@ -166,12 +171,17 @@ export function wmReducer(state: WmState, action: WmAction): WmState {
         return raise(withArgs, existing.id);
       }
       const app = getApp(action.appId);
-      const offset = MARGIN + (state.windows.length % 6) * CASCADE;
+      const step = (state.windows.length % 6) * CASCADE;
+      const left = state.viewport.width >= FLOAT_MIN_WIDTH ? ICONS_CLEAR : MARGIN;
       const created: Win = {
         id: app.id,
         appId: app.id,
         title: app.title,
-        rect: clampRect({ x: offset, y: offset, ...app.defaultSize }, app.minSize, state.viewport),
+        rect: clampRect(
+          { x: left + step, y: MARGIN + step, ...app.defaultSize },
+          app.minSize,
+          state.viewport,
+        ),
         snap: 'none',
         z: state.nextZ,
         ...(action.args ? { args: action.args } : {}),
@@ -249,6 +259,31 @@ export function wmReducer(state: WmState, action: WmAction): WmState {
           ? win
           : { ...win, rect: action.rect, snap: action.snap },
       );
+
+    case 'tile': {
+      // Equal columns in the order the windows were opened. Each keeps its smallest size.
+      const count = state.windows.length;
+      if (count === 0) {
+        return state;
+      }
+      const { width, height } = state.viewport;
+      const column = Math.floor((width - (count + 1) * MARGIN) / count);
+      const windows = state.windows.map((win, index): Win => ({
+        ...win,
+        snap: 'none',
+        rect: clampRect(
+          {
+            x: MARGIN + index * (column + MARGIN),
+            y: MARGIN,
+            width: column,
+            height: height - 2 * MARGIN,
+          },
+          getApp(win.appId).minSize,
+          state.viewport,
+        ),
+      }));
+      return { ...state, windows };
+    }
 
     case 'viewport': {
       const { width, height } = action.size;

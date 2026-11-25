@@ -147,6 +147,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
       aria-labelledby={titleId}
       aria-describedby={mode ? hintId : undefined}
       tabIndex={-1}
+      data-app={win.appId}
       data-focused={focused}
       data-snap={win.snap}
       style={{
@@ -186,6 +187,8 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
           {win.title}
         </h2>
         <span className="os-chip">{app.mnemonic}</span>
+        {/* The empty stretch of the bar. It carries the checker on the focused window. */}
+        <span className="os-window__fill" />
         <span className="os-window__actions">
           <button
             type="button"

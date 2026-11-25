@@ -9,7 +9,7 @@ import {
   sendShellCommand,
   type CommandEventDetail,
 } from './commands';
-import { watchlist } from './instruments';
+import { watchlist } from '../shared/instruments';
 import { emptyState, wmReducer, type WmState } from './wm';
 
 const VIEWPORT = { width: 1200, height: 800 };
@@ -188,6 +188,18 @@ describe('window words', () => {
     const message = 'snap takes left, right, full or restore.';
     expect(runCommand('snap up', state)).toEqual({ message });
     expect(runCommand('snap', state)).toEqual({ message });
+  });
+
+  it('tiles the open windows, however many there are', () => {
+    expect(runCommand('tile', state)).toEqual({
+      message: `Tiled ${state.windows.length} windows.`,
+      effect: { type: 'tile' },
+    });
+    expect(runCommand('TILE GO', desk('chess'))).toEqual({
+      message: 'Tiled 1 window.',
+      effect: { type: 'tile' },
+    });
+    expect(runCommand('tile', desk())).toEqual({ message: 'No open windows.' });
   });
 
   it('acts on the window behind the sender, so a terminal can steer it', () => {

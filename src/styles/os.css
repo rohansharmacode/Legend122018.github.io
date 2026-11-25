@@ -1,7 +1,8 @@
 /*
  * Shared OS primitives. Loaded only with the OS bundle (src/os/main.tsx imports it).
  * Class names are fixed: .btn, .tabs, .table, .kbd, .field.
- * Colour, type, space and motion come from tokens.css. Do not hard-code them here.
+ * Colour, type, space and motion come from tokens.css, and from the desk-only tokens
+ * set below. Do not hard-code them anywhere else.
  *
  * Type rules from the design spec:
  *   Mono     controls, tables, window chrome. 14px or larger, tabular numerals.
@@ -23,9 +24,71 @@
   unicode-range: U+0020, U+0025, U+002A-002B, U+002E-0039, U+0041-005A, U+007E;
 }
 
+/*
+ * The pixel face: window titles, dock labels, headings in windows and the card title.
+ * Never for sentences. Latin subset only. Like the display face it lives here, so the
+ * plain view never loads it.
+ *
+ * Weight 400 only. The addendum asks for 700, but at 700 the notch of the capital C fills
+ * in and "CONSOLE" reads as "OONSOLE". Use it at 20px, where one font pixel is two CSS
+ * pixels, or at 14px for small labels. At 16px the same notch closes. Always set
+ * font-weight: 400 with it, so no browser fakes a bold.
+ */
+@font-face {
+  font-family: "Pixelify Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource-variable/pixelify-sans/files/pixelify-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* Base for everything inside the OS view. :where keeps these rules easy to override. */
 :where(#os-root) {
   accent-color: var(--accent);
+}
+
+/*
+ * Desk-only tokens for the retro layer: the pixel face, the bar and dock sizes, the hard
+ * shadow, the bevels and the wallpaper sky. They are set here and not in tokens.css, so
+ * the plain page stays as it was. Desk values first, then the paper values.
+ */
+:where(#os-root) {
+  --font-pixel: "Pixelify Sans Variable", "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+  --bar-h: 36px;
+  --dock-h: 56px;
+  --dock-tile: 44px;
+  --title-h: 28px;
+  --radius-win: 0px;
+  --shadow-hard: 4px 4px 0 #050A18;
+  --bevel-hi: #2C3A6B;
+  --bevel-lo: #0A1024;
+  --hatch: #33416F;
+  --tip-bg: #071226;
+  --scan-line: rgb(3 7 20 / 0.18);
+  --wp-sky: #0B1228;
+  --dur-boot: 0ms;
+}
+
+:where(#os-root) [data-theme="paper"] {
+  --shadow-hard: 4px 4px 0 rgb(15 23 48 / 0.25);
+  --bevel-hi: #FFFFFF;
+  --bevel-lo: #C5D0DE;
+  --hatch: #C5D0DE;
+  --tip-bg: #0F1730;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(#os-root) {
+    --dur-boot: 1200ms;
+  }
+}
+
+/* Pixel art keeps hard edges at every size. */
+.pixel-icon {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
 }
 
 /* Scrollbars take the theme colours and keep the system width. */

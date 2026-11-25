@@ -1,13 +1,16 @@
 /*
- * The status bar: desk name, the board of results, a London clock, the theme switch,
- * the way back to the plain view, email and the shortcut list.
+ * The status bar: brand, the board of results, the title of the focused window, the
+ * London session, a frame-time readout, the theme switch, the way back to the plain view,
+ * email, the shortcut list and a London clock.
  */
 import { useEffect, useState, type RefObject } from 'react';
 import { links, tickerItems } from '../../content/site';
+import { PixelIcon } from '../shared/PixelIcon';
+import { EMBLEM } from '../shared/pixelArt';
 import type { Theme } from './commands';
 
-/** Cells on the board. shell.css hides the last two on a narrow screen. */
-const CELLS = 4;
+/** Cells on the board. shell.css hides the second one on a narrow screen. */
+const CELLS = 2;
 /** Time between steps of the board, when motion is allowed. */
 const STEP_MS = 4000;
 
@@ -21,6 +24,79 @@ const londonTime = new Intl.DateTimeFormat('en-GB', {
 /** London time as "14:32". */
 export function formatLondonTime(date: Date): string {
   return londonTime.format(date);
+}
+
+const londonParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Minutes after midnight, London time, when the session opens and closes. */
+const SESSION_OPEN = 8 * 60;
+const SESSION_CLOSE = 16 * 60 + 30;
+
+export const SESSION_NOTE = 'London cash equity hours. Bank holidays are not checked.';
+
+/** True from 08:00 until 16:30 London time, Monday to Friday. Bank holidays are not checked. */
+export function isSessionOpen(date: Date): boolean {
+  const parts = londonParts.formatToParts(date);
+  const read = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  const weekday = read('weekday');
+  if (weekday === 'Sat' || weekday === 'Sun') {
+    return false;
+  }
+  const minutes = Number(read('hour')) * 60 + Number(read('minute'));
+  return minutes >= SESSION_OPEN && minutes < SESSION_CLOSE;
+}
+
+/** The mean of the frame intervals, as "16.7". */
+export function formatTick(intervals: readonly number[]): string {
+  if (intervals.length === 0) {
+    return '';
+  }
+  const mean = intervals.reduce((sum, value) => sum + value, 0) / intervals.length;
+  return mean.toFixed(1);
+}
+
+/** Frames in the mean. */
+const TICK_FRAMES = 60;
+/** The readout changes this often, not on every frame. */
+const TICK_SHOW_MS = 1000;
+
+/**
+ * Mean frame interval over the last 60 frames, in milliseconds. A live reading from this
+ * page, not market data. It measures nothing when `active` is false.
+ */
+function useTick(active: boolean): string {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (!active || typeof window.requestAnimationFrame !== 'function') {
+      setText('');
+      return;
+    }
+    const intervals: number[] = [];
+    let last = 0;
+    let shown = 0;
+    let frame = window.requestAnimationFrame(function step(now: number) {
+      if (last > 0) {
+        intervals.push(now - last);
+        if (intervals.length > TICK_FRAMES) {
+          intervals.shift();
+        }
+      }
+      last = now;
+      if (now - shown >= TICK_SHOW_MS && intervals.length > 0) {
+        shown = now;
+        setText(formatTick(intervals));
+      }
+      frame = window.requestAnimationFrame(step);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active]);
+  return text;
 }
 
 /** The items on show when the board starts at `offset`. It wraps round. */
@@ -93,8 +169,14 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
         </button>
       )}
       {canRun ? (
-        <button type="button" className="btn" onClick={() => setPaused((value) => !value)}>
-          {paused ? 'Run board' : 'Pause board'}
+        // The short word is on the button. The full name is for assistive technology.
+        <button
+          type="button"
+          className="btn"
+          aria-label={paused ? 'Run board' : 'Pause board'}
+          onClick={() => setPaused((value) => !value)}
+        >
+          {paused ? 'Run' : 'Pause'}
         </button>
       ) : null}
     </div>
@@ -104,6 +186,8 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
 export interface StatusBarProps {
   reducedMotion: boolean;
   theme: Theme;
+  /** Title of the focused window. Empty when no window is open. */
+  activeTitle: string;
   onTheme: (theme: Theme) => void;
   onPlain: () => void;
   onHelp: () => void;
@@ -112,18 +196,35 @@ export interface StatusBarProps {
 }
 
 export function StatusBar(props: StatusBarProps) {
-  const { reducedMotion, theme, onTheme, onPlain, onHelp, helpOpen, helpButton } = props;
+  const { reducedMotion, theme, activeTitle, onTheme, onPlain, onHelp, helpOpen, helpButton } =
+    props;
   const now = useLondonClock();
+  const tick = useTick(!reducedMotion);
   const email = links.find((link) => link.id === 'email');
+  const open = isSessionOpen(now);
 
   return (
     <header className="os-bar">
-      <h1 className="os-bar__name">RS DESK</h1>
+      <h1 className="os-bar__name">
+        <PixelIcon art={EMBLEM} size={24} />
+        RS DESK
+      </h1>
       <Board reducedMotion={reducedMotion} />
-      <p className="os-bar__clock">
-        <abbr title="London">LON</abbr>{' '}
-        <time dateTime={now.toISOString()}>{formatLondonTime(now)}</time>
+      <p className="os-bar__active">
+        <span aria-hidden="true">&gt; </span>
+        <span className="visually-hidden">Focused window: </span>
+        {activeTitle || 'No window'}
       </p>
+      <p className="os-bar__session" data-open={open} title={SESSION_NOTE}>
+        {open ? 'SESSION OPEN' : 'SESSION CLOSED'}
+        <span className="visually-hidden">. {SESSION_NOTE}</span>
+      </p>
+      {tick ? (
+        // A reading that changes every second. Screen readers are spared it.
+        <p className="os-bar__tick" aria-hidden="true">
+          TICK {tick} MS
+        </p>
+      ) : null}
       <div className="os-bar__group" role="group" aria-label="Theme">
         <button
           type="button"
@@ -159,6 +260,10 @@ export function StatusBar(props: StatusBarProps) {
       >
         Shortcuts
       </button>
+      <p className="os-bar__clock">
+        <abbr title="London">LON</abbr>{' '}
+        <time dateTime={now.toISOString()}>{formatLondonTime(now)}</time>
+      </p>
     </header>
   );
 }

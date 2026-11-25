@@ -69,11 +69,24 @@ export async function openDesk(page: Page, path = '/'): Promise<void> {
   ).toBeVisible();
 }
 
-/** The key bar button for a mnemonic, for example "MM". */
-export function keyBarButton(page: Page, word: string): Locator {
-  return page
-    .getByRole('navigation', { name: 'Apps' })
-    .getByRole('button', { name: new RegExp(`^${word} `) });
+/** The dock. */
+export function dock(page: Page): Locator {
+  return page.getByRole('toolbar', { name: 'Dock' });
+}
+
+/** The dock tile of an app, by its title, for example "Market Maker". */
+export function dockTile(page: Page, title: string): Locator {
+  return dock(page).getByRole('button', { name: new RegExp(`^${title}, `) });
+}
+
+/** Open the launcher from its dock tile, if it is closed, and give its command line. */
+export async function openLauncher(page: Page): Promise<Locator> {
+  const launcher = page.getByRole('dialog', { name: 'Launcher', exact: true });
+  if ((await launcher.count()) === 0) {
+    await dock(page).getByRole('button', { name: 'Launcher', exact: true }).click();
+  }
+  await expect(launcher).toBeVisible();
+  return launcher.getByRole('textbox', { name: 'Command line' });
 }
 
 /** Place and size of an element, in whole CSS pixels. */

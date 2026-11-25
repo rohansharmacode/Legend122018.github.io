@@ -1,22 +1,25 @@
 /*
- * The desk: status bar, workspace with windows, watchlist rail, command line and key bar.
+ * The desk: wallpaper, status bar, workspace with desktop icons and windows, dock and launcher.
  *
  * State lives in the window manager reducer (wm.ts). This file wires it to the DOM:
  * focus, keys, deep links, saved layout, the live region and the OsApi given to apps.
  * Other code relies only on the Shell export and its props.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { getApp } from '../registry';
+import type { DeskNode } from '../shared/deskTree';
 import type { AppArgs, AppId, OsApi, ViewMode } from '../types';
-import { CommandLine } from './CommandLine';
 import {
   COMMAND_EVENT,
   LISTING_APP,
   runCommand,
   type CommandEventDetail,
+  type Effect,
   type Theme,
 } from './commands';
 import { formatDeepLink, parseDeepLink } from './deeplink';
+import { DesktopIcons, appForNode } from './DesktopIcons';
+import { Dock } from './Dock';
+import { Launcher } from './Launcher';
 import { MOVE_HINT, RESIZE_HINT, keyAction, type Mode } from './keymap';
 import {
   LAYOUT_KEY,
@@ -27,7 +30,7 @@ import {
 } from './layout';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatusBar } from './StatusBar';
-import { Watchlist } from './Watchlist';
+import { Wallpaper } from './Wallpaper';
 import { Window, windowDomId } from './Window';
 import {
   displayRect,
@@ -54,6 +57,9 @@ export const THEME_KEY = 'os-theme';
 
 /** A focus request for "whichever window is on top after the next render". */
 const TOP = '\u0000top';
+
+/** The file the Listing shows when it is opened from the dock with nothing to show. */
+const LISTING_START = 'tearsheet.txt';
 
 function readStorage(key: string): string | null {
   try {
@@ -113,11 +119,14 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     readStorage(THEME_KEY) === 'paper' ? 'paper' : 'desk',
   );
   const [helpOpen, setHelpOpen] = useState(false);
+  const [launcherOpen, setLauncherOpen] = useState(false);
   const [live, setLive] = useState({ text: '', count: 0 });
   const reducedMotion = useReducedMotion();
 
   const desk = useRef<HTMLElement>(null);
-  const commandInput = useRef<HTMLInputElement>(null);
+  const launcherButton = useRef<HTMLButtonElement>(null);
+  /** Where keyboard focus was when the launcher opened. Esc puts it back. */
+  const launcherReturn = useRef<Element | null>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
   const focusRequest = useRef<string | null>(takeFocus ? TOP : null);
   const [, render] = useReducer((count: number) => count + 1, 0);
@@ -131,6 +140,8 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
   const mode = modeState && findWindow(state, modeState.id) ? modeState : null;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const launcherOpenRef = useRef(launcherOpen);
+  launcherOpenRef.current = launcherOpen;
 
   const announce = useCallback((message: string) => {
     setLive((current) => ({ text: message, count: current.count + 1 }));
@@ -214,9 +225,9 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     [announce],
   );
 
-  /** Run a line from the command line, the key bar or an app. Gives the reply. */
+  /** Run a line from the launcher or an app. Gives the reply and the kind of effect it had. */
   const execute = useCallback(
-    (input: string, from?: string): string => {
+    (input: string, from?: string): { message: string; effect: Effect['type'] | undefined } => {
       const { message, effect } = runCommand(input, stateRef.current, from);
       switch (effect?.type) {
         case 'open':
@@ -231,6 +242,9 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
         case 'snap':
           dispatch({ type: 'snap', id: effect.id, snap: effect.snap });
           break;
+        case 'tile':
+          dispatch({ type: 'tile' });
+          break;
         case 'theme':
           changeTheme(effect.theme);
           break;
@@ -243,9 +257,62 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
         default:
           break;
       }
-      return message;
+      return { message, effect: effect?.type };
     },
     [openApp, focusWindow, closeWindow, changeTheme, setView],
+  );
+
+  const openLauncher = useCallback(() => {
+    launcherReturn.current = document.activeElement;
+    setLauncherOpen(true);
+  }, []);
+
+  /** Close the launcher and put keyboard focus back where it was. */
+  const closeLauncher = useCallback(() => {
+    setLauncherOpen(false);
+    const back = launcherReturn.current;
+    launcherReturn.current = null;
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) {
+      back.focus();
+    } else {
+      requestFocus(TOP);
+    }
+  }, [requestFocus]);
+
+  /** Run a line typed or pressed in the launcher. It closes once the line has done something. */
+  const runFromLauncher = useCallback(
+    (text: string): string => {
+      const { message, effect } = execute(text);
+      announce(message);
+      if (effect) {
+        setLauncherOpen(false);
+        launcherReturn.current = null;
+        // Opening and focusing ask for focus themselves. The shortcut list takes its own.
+        if (effect !== 'open' && effect !== 'focus' && effect !== 'help' && effect !== 'plain') {
+          requestFocus(TOP);
+        }
+      }
+      return message;
+    },
+    [execute, announce, requestFocus],
+  );
+
+  /** A dock tile. The Listing needs something to show, so it starts on the tear sheet file. */
+  const openFromDock = useCallback(
+    (appId: AppId) => {
+      const isOpen = findWindow(stateRef.current, appId) !== undefined;
+      if (appId === LISTING_APP && !isOpen) {
+        openApp(appId, { path: LISTING_START });
+      } else {
+        openApp(appId);
+      }
+    },
+    [openApp],
+  );
+
+  const openNode = useCallback(
+    (node: DeskNode) => openApp(appForNode(node), { path: node.path }),
+    [openApp],
   );
 
   // Windows that are on screen at load do not fade in. Later ones may.
@@ -262,7 +329,8 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     focusRequest.current = null;
     const id = request === TOP ? topWindow(state)?.id : request;
     const frame = id ? document.getElementById(windowDomId(id)) : null;
-    (frame ?? commandInput.current)?.focus();
+    // With no window left, focus lands on the dock.
+    (frame ?? launcherButton.current)?.focus();
   });
 
   // Keep the workspace size in step with the element.
@@ -316,7 +384,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     const onCommand = (event: Event) => {
       const detail = (event as CustomEvent<CommandEventDetail | undefined>).detail;
       if (detail && typeof detail.input === 'string') {
-        detail.reply = execute(detail.input, detail.from);
+        detail.reply = execute(detail.input, detail.from).message;
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -360,8 +428,11 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
       const focused = topWindow(stateRef.current);
       switch (action.type) {
         case 'launcher':
-          commandInput.current?.focus();
-          commandInput.current?.select();
+          if (launcherOpenRef.current) {
+            document.getElementById('os-command')?.focus();
+          } else {
+            openLauncher();
+          }
           break;
         case 'cycle':
           dispatch({ type: 'cycle', dir: action.dir });
@@ -406,7 +477,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [closeWindow, toggleMode, requestFocus]);
+  }, [closeWindow, toggleMode, requestFocus, openLauncher]);
 
   const closeHelp = useCallback(() => {
     setHelpOpen(false);
@@ -415,9 +486,12 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
 
   return (
     <div className="os-shell" data-theme={theme}>
+      <Wallpaper />
+
       <StatusBar
         reducedMotion={reducedMotion}
         theme={theme}
+        activeTitle={top?.title ?? ''}
         onTheme={changeTheme}
         onPlain={() => setView('plain')}
         onHelp={() => setHelpOpen((open) => !open)}
@@ -426,6 +500,7 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
       />
 
       <main className="os-desk" ref={desk} aria-label="Desk">
+        <DesktopIcons onOpen={openNode} />
         {state.windows.map((win) => (
           <Window
             key={win.id}
@@ -441,24 +516,20 @@ export function Shell({ setView, takeFocus = false }: ShellProps) {
           />
         ))}
         {state.windows.length === 0 ? (
-          <p className="os-desk__empty">No open windows. Pick an app from the key bar below.</p>
+          <p className="os-desk__empty">No open windows. Pick an app from the dock below.</p>
         ) : null}
       </main>
 
-      <Watchlist
-        listingName={getApp(LISTING_APP).title}
-        onOpen={(sym) => openApp(LISTING_APP, { sym })}
+      <Dock
+        windows={state.windows}
+        focusedId={top?.id}
+        launcherOpen={launcherOpen}
+        launcherButton={launcherButton}
+        onLauncher={() => (launcherOpen ? closeLauncher() : openLauncher())}
+        onOpen={openFromDock}
       />
 
-      <CommandLine
-        input={commandInput}
-        onRun={(text) => {
-          const reply = execute(text);
-          announce(reply);
-          return reply;
-        }}
-        onEscape={() => requestFocus(TOP)}
-      />
+      {launcherOpen ? <Launcher onRun={runFromLauncher} onClose={closeLauncher} /> : null}
 
       {helpOpen ? <ShortcutsDialog onClose={closeHelp} /> : null}
 

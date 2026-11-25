@@ -1,60 +1,46 @@
 /*
- * Shell styles: the desk frame, the bars, the watchlist rail and the window chrome.
- * Colour, type, space and motion come from tokens.css. Nothing is hard-coded.
+ * Shell styles: the wallpaper, the status bar, the desktop icons, the window chrome,
+ * the dock, the launcher and the shortcut list.
+ * Colour, type, space and motion come from tokens.css and from the desk-only tokens in
+ * os.css. Nothing is hard-coded. The colours of the wallpaper art are in wallpaper.svg.
  *
- * Fixed sizes from the design spec. layout.ts repeats them to guess the workspace size.
- *   status bar 36px, command line 40px, key bar 32px
- *   rail: none under 960px, 176px under 1280px, 296px from 1280px
+ * Fixed sizes from the retro addendum. layout.ts repeats them to guess the workspace size.
+ *   status bar 36px. Dock 56px, with 8px under it and 8px over it: a 72px row.
+ *
+ * Every surface that carries text is opaque. Text never sits on the wallpaper itself.
  */
 
 .os-shell {
-  --os-rail: 176px;
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: var(--os-rail) minmax(0, 1fr);
-  grid-template-rows: 36px minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--bar-h) minmax(0, 1fr) calc(var(--dock-h) + 16px);
   grid-template-areas:
-    'bar bar'
-    'rail desk'
-    'foot foot';
-  background: var(--bg);
+    'bar'
+    'desk'
+    'dock';
+  background: var(--wp-sky);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   line-height: 1.4;
 }
 
-@media (min-width: 1280px) {
-  .os-shell {
-    --os-rail: 296px;
-  }
-}
-
-@media (max-width: 959px) {
-  .os-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'bar'
-      'desk'
-      'foot';
-  }
-
-  .os-rail {
-    display: none;
-  }
+.os-shell[data-theme='paper'] {
+  background: var(--bg);
 }
 
 .os-icon {
   flex: none;
 }
 
-/* Mnemonic chip: on windows, on the key bar and in the shortcut list. */
+/* Mnemonic chip: on windows, in the launcher and in the shortcut list. */
 .os-chip {
   padding: 0 var(--space-1);
   color: var(--accent-2);
   border: 1px solid currentColor;
-  border-radius: var(--radius);
+  border-radius: var(--radius-win);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -62,17 +48,49 @@
   white-space: nowrap;
 }
 
+/* Wallpaper */
+
+.os-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.os-wallpaper svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Paper: a flat page with the chart lattice only. A 4px mark every 48px. */
+.os-shell[data-theme='paper'] .os-wallpaper svg {
+  display: none;
+}
+
+.os-shell[data-theme='paper'] .os-wallpaper {
+  background-image:
+    linear-gradient(to bottom, transparent 4px, var(--bg) 4px),
+    linear-gradient(to right, var(--hatch) 4px, transparent 4px);
+  background-size: 48px 48px;
+}
+
 /* Status bar */
 
 .os-bar {
   grid-area: bar;
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  /* A narrow desk keeps the gaps and the buttons tight, so the board cell has room. */
+  gap: 6px;
   padding: 0 var(--space-2);
   overflow: hidden;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  border-bottom: 2px solid var(--border);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
@@ -83,25 +101,43 @@
   flex: none;
 }
 
+.os-bar p {
+  margin: 0;
+}
+
 .os-bar .btn {
-  padding: 0 6px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-win);
 }
 
 @media (min-width: 1280px) {
+  .os-bar {
+    gap: var(--space-3);
+  }
+
   .os-bar .btn {
     padding: 0 var(--space-2);
   }
 }
 
 .os-bar__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
-  padding-right: var(--space-2);
-  border-right: 1px solid var(--border);
-  font-family: var(--font-mono);
+  font-family: var(--font-pixel);
   font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+@media (min-width: 1280px) {
+  .os-bar__name {
+    font-size: var(--text-lg);
+  }
 }
 
 .os-board {
@@ -135,19 +171,41 @@
   gap: var(--space-2);
 }
 
-/* Two cells on a narrow desk, four on a wide one. */
-.os-board__cell:nth-child(n + 3) {
+/* One cell on a narrow desk, two on a wide one. */
+.os-board__cell:nth-child(n + 2) {
   display: none;
 }
 
 @media (min-width: 1280px) {
-  .os-board__cell:nth-child(n + 3) {
+  .os-board__cell:nth-child(n + 2) {
     display: inline-flex;
   }
 }
 
 .os-board__label {
   color: var(--muted);
+}
+
+/* With one cell there is nothing to drop. A long label is cut short. The figure never is. */
+@media (max-width: 1279px) {
+  .os-board__cells {
+    flex-wrap: nowrap;
+  }
+
+  .os-board__cell {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .os-board__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .os-board__figure {
+    flex: none;
+  }
 }
 
 .os-board__figure {
@@ -157,8 +215,38 @@
   font-weight: 700;
 }
 
+.os-bar__active {
+  max-width: 14rem;
+  overflow: hidden;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.os-bar__session {
+  color: var(--muted);
+}
+
+.os-bar__session[data-open='true'] {
+  color: var(--up);
+}
+
+/* A fixed width, so the bar does not shift as the reading changes. Wide desks only. */
+.os-bar__tick {
+  display: none;
+  min-width: 12ch;
+  color: var(--muted);
+}
+
+@media (min-width: 1280px) {
+  .os-bar__tick {
+    display: block;
+  }
+}
+
 .os-bar__clock {
-  margin: 0;
   color: var(--muted);
 }
 
@@ -174,13 +262,13 @@
   display: flex;
 }
 
-.os-bar__group .btn:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
 .os-bar__group .btn:last-child {
   margin-left: -1px;
-  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.os-bar :focus-visible {
+  /* The bar clips, so the ring is drawn inside the control. */
+  outline-offset: -2px;
 }
 
 /* Workspace */
@@ -188,171 +276,93 @@
 .os-desk {
   grid-area: desk;
   position: relative;
+  z-index: 1;
   /* Window stacking numbers stay inside the workspace. */
   isolation: isolate;
   overflow: hidden;
 }
 
 .os-desk__empty {
-  margin: var(--space-6);
-  color: var(--muted);
-  font-family: var(--font-mono);
-}
-
-/* Watchlist rail */
-
-.os-rail {
-  grid-area: rail;
-  overflow: auto;
-  padding: var(--space-2);
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-}
-
-.os-watch tbody tr {
-  cursor: pointer;
-}
-
-.os-watch th,
-.os-watch td {
-  padding: 0 var(--space-1);
-  vertical-align: middle;
-}
-
-.os-watch td {
-  color: var(--muted);
-}
-
-.os-watch td:last-child {
-  white-space: nowrap;
-}
-
-/* The narrow rail shows the symbol and the figure only. */
-.os-watch__name {
-  display: none;
-}
-
-@media (min-width: 1280px) {
-  .os-watch th.os-watch__name,
-  .os-watch td.os-watch__name {
-    display: table-cell;
-  }
-}
-
-.os-watch__sym {
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  background: none;
-  color: var(--accent);
-  border: 0;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.os-watch__sym:hover {
-  text-decoration: underline;
-}
-
-/* Command line and key bar */
-
-.os-foot {
-  grid-area: foot;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
-.os-cmd {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 40px;
-  padding: 0 var(--space-2);
-}
-
-.os-cmd__prompt {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.os-cmd__input {
-  flex: 0 1 32rem;
-  min-width: 8rem;
-}
-
-.os-cmd__reply {
-  flex: 1 1 0;
-  min-width: 0;
+  position: absolute;
+  top: var(--space-6);
+  left: 50%;
   margin: 0;
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--border);
+  font-family: var(--font-mono);
+  transform: translateX(-50%);
 }
 
-.os-keys {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: 31px;
-  padding: 0 var(--space-2);
-  overflow-x: auto;
-  border-top: 1px solid var(--surface-2);
-  scrollbar-width: none;
+/* Desktop icons: a column of 96px cells under the windows. */
+
+.os-icons {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-1);
+  z-index: 0;
+  display: grid;
+  grid-auto-rows: 96px;
+  width: 104px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.os-key {
-  position: relative;
-  flex: none;
-  min-height: 24px;
-  padding: 0 var(--space-2);
+/* A focused icon is never left behind a window: the column comes to the front. */
+.os-icons:focus-within {
+  z-index: 2147483000;
+}
+
+.os-desk-icon {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  width: 104px;
+  height: 96px;
+  padding: 0;
   background: none;
   color: var(--text);
   border: 0;
-  border-radius: var(--radius);
-  font: inherit;
-  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
-.os-key:hover {
-  background: var(--surface-2);
+/*
+ * The label sits on a solid chip, so it reads over any part of the wallpaper.
+ * It is never cut short: the longest name is a few pixels wider than its cell.
+ */
+.os-desk-icon__label {
+  padding: 1px 3px;
+  background: var(--bg);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-/* A narrow desk shows the mnemonics alone. The names stay for screen readers. */
-@media (max-width: 1279px) {
-  .os-key__name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.os-desk-icon:hover .os-desk-icon__label,
+.os-desk-icon:focus-visible .os-desk-icon__label {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.os-key:focus-visible,
-.os-watch__sym:focus-visible,
-.os-cmd :focus-visible,
-.os-bar :focus-visible {
-  /* These sit inside bars that clip, so the ring is drawn inside the control. */
+.os-desk-icon:focus-visible {
   outline-offset: -2px;
 }
 
-/* Window chrome */
+/* Window chrome: opaque, square, a 2px border and a hard shadow. */
 
 .os-window {
   position: absolute;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-win);
+  box-shadow: var(--shadow-hard);
 }
 
 .os-window[data-focused='true'] {
@@ -361,47 +371,83 @@
 
 .os-window:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline-offset: 0;
 }
 
 .os-window__bar {
+  box-sizing: border-box;
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-2);
-  height: 32px;
-  padding: 0 var(--space-1) 0 var(--space-2);
+  height: var(--title-h);
+  padding: 0 1px 0 6px;
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  border-bottom: 2px solid var(--border);
+  /* The bevel: one light line inside the top and left edges. */
+  box-shadow: inset 1px 1px 0 var(--bevel-hi);
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+
+.os-window[data-focused='true'] .os-window__bar {
+  border-bottom-color: var(--accent);
 }
 
 .os-window__title {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: 700;
+  color: var(--text);
+  font-family: var(--font-pixel);
+  font-size: var(--text-lg);
+  font-weight: 400;
   letter-spacing: 0.04em;
-  line-height: 1.4;
+  line-height: 1.2;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
+.os-window__bar .os-chip {
+  flex: none;
+}
+
+.os-window__fill {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  margin: 6px 0;
+}
+
+/* The checker on the empty stretch of the focused title bar. 2px squares. */
+.os-window[data-focused='true'] .os-window__fill {
+  background-image: conic-gradient(
+    var(--hatch) 25%,
+    transparent 0 50%,
+    var(--hatch) 0 75%,
+    transparent 0
+  );
+  background-size: 4px 4px;
+}
+
 .os-window__actions {
   display: flex;
   flex: none;
-  gap: 2px;
-  margin-left: auto;
+  gap: 1px;
 }
 
 .os-window__actions .btn {
-  height: 28px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: var(--radius-win);
+}
+
+.os-window__actions .btn:focus-visible {
+  outline-offset: -2px;
 }
 
 .os-window__hint {
@@ -419,7 +465,11 @@
   min-height: 0;
   overflow: auto;
   padding: var(--space-4);
-  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
+/* The Console fills its window. Its own log has the padding. */
+.os-window[data-app='terminal'] .os-window__body {
+  padding: var(--space-2);
 }
 
 .os-window__note {
@@ -440,7 +490,6 @@
   background: none;
   color: var(--border-strong);
   border: 0;
-  border-radius: var(--radius);
   cursor: nwse-resize;
   touch-action: none;
 }
@@ -458,38 +507,246 @@
   outline-offset: -2px;
 }
 
-/* Shortcut list */
+/* Dock */
 
-.os-help {
-  position: absolute;
-  top: 44px;
-  right: var(--space-2);
+.os-dock {
+  grid-area: dock;
+  position: relative;
   z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-2));
+  height: var(--dock-h);
+  padding: 0 var(--space-1);
+  background: var(--bg);
+  border: 2px solid var(--border);
+  box-shadow: var(--shadow-hard);
+}
+
+.os-dock__slot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.os-dock__rule {
+  width: 2px;
+  height: 32px;
+  background: var(--border);
+}
+
+.os-dock__tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--dock-tile);
+  height: var(--dock-tile);
+  padding: 0;
+  background: var(--surface);
+  color: var(--accent);
+  border: 0;
+  border-radius: var(--radius-win);
+  font-family: var(--font-pixel);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.os-dock__tile:hover,
+.os-dock__tile[aria-expanded='true'] {
+  background: var(--surface-2);
+}
+
+/* The running mark: 6 by 3 pixels, 12 wide under the focused app. */
+.os-dock__run {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 6px;
+  height: 3px;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+.os-dock__tile[data-focused='true'] .os-dock__run {
+  width: 12px;
+}
+
+/* The label of a tile. Shown on hover and on keyboard focus. Esc hides it. */
+.os-dock__tip {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  display: none;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  background: var(--tip-bg);
+  color: var(--text);
+  border: 2px solid var(--border);
+  font-family: var(--font-pixel);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The tip stays dark in both themes, so its text is the light page colour on paper. */
+.os-shell[data-theme='paper'] .os-dock__tip {
+  color: var(--bg);
+}
+
+.os-dock__code {
+  color: var(--accent-2);
+}
+
+.os-shell[data-theme='paper'] .os-dock__code {
+  color: var(--surface-2);
+}
+
+.os-dock[data-tips='on'] .os-dock__tile:hover .os-dock__tip,
+.os-dock[data-tips='on'] .os-dock__tile:focus-visible .os-dock__tip {
+  display: flex;
+}
+
+/* Launcher: a centred palette over the desk. */
+
+.os-launch {
+  position: absolute;
+  top: calc(var(--bar-h) + 60px);
+  left: 50%;
+  z-index: 4;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: min(36rem, calc(100% - 2 * var(--space-2)));
-  max-height: calc(100% - 124px);
+  width: min(560px, calc(100% - 2 * var(--space-2)));
+  max-height: calc(100% - var(--bar-h) - var(--dock-h) - 92px);
   background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-hard);
+  font-family: var(--font-mono);
+  transform: translateX(-50%);
 }
 
-.os-help:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
+.os-launch__bar,
 .os-help__bar {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  padding: 2px 2px 2px var(--space-2);
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  border-bottom: 2px solid var(--border);
+  box-shadow: inset 1px 1px 0 var(--bevel-hi);
+}
+
+.os-launch__bar .btn,
+.os-help__bar .btn {
+  min-height: 24px;
+  border-radius: var(--radius-win);
+}
+
+.os-cmd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.os-cmd__prompt {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.os-cmd__input {
+  flex: 1 1 auto;
+  min-width: 8rem;
+}
+
+.os-cmd__reply {
+  flex: none;
+  min-height: 1.4em;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--muted);
+}
+
+.os-keys {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-1);
+  border-top: 2px solid var(--border);
+}
+
+.os-keys ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.os-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  background: none;
+  color: var(--text);
+  border: 0;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.os-key:hover {
+  background: var(--surface-2);
+}
+
+.os-key__art {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.os-launch :focus-visible {
+  outline-offset: -2px;
+}
+
+/* Shortcut list */
+
+.os-help {
+  position: absolute;
+  top: calc(var(--bar-h) + var(--space-2));
+  right: var(--space-2);
+  z-index: 4;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(36rem, calc(100% - 2 * var(--space-2)));
+  max-height: calc(100% - var(--bar-h) - var(--dock-h) - 32px);
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-hard);
+}
+
+.os-help:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
 }
 
 .os-help__body {
@@ -511,9 +768,9 @@
 
 .os-help__heading {
   margin: 0 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: 700;
+  font-family: var(--font-pixel);
+  font-size: var(--text-lg);
+  font-weight: 400;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -528,27 +785,102 @@
   list-style: none;
 }
 
+/* Forced colours: no wallpaper and no bevels. Borders take the system colours. */
+@media (forced-colors: active) {
+  .os-wallpaper {
+    display: none;
+  }
+
+  .os-window__bar,
+  .os-launch__bar,
+  .os-help__bar {
+    box-shadow: none;
+  }
+
+  .os-window[data-focused='true'] .os-window__fill {
+    background-image: none;
+  }
+
+  .os-dock__run {
+    background: CanvasText;
+  }
+}
+
 /* Motion. None is the base state. These rules apply only when the visitor allows it. */
 @media (prefers-reduced-motion: no-preference) {
   .os-window--new {
     animation: os-window-in var(--dur) var(--ease-out);
   }
 
-  .os-key {
+  .os-key,
+  .os-dock__tile {
     transition: background-color var(--dur-fast) var(--ease-out);
   }
 
   /* The item that steps on to the board fades in. It is the last cell on show. */
   @media (max-width: 1279px) {
-    .os-board__cell--step:nth-child(2) {
+    .os-board__cell--step:nth-child(1) {
       animation: os-cell-in var(--dur) var(--ease-out);
     }
   }
 
   @media (min-width: 1280px) {
-    .os-board__cell--step:nth-child(4) {
+    .os-board__cell--step:nth-child(2) {
       animation: os-cell-in var(--dur) var(--ease-out);
     }
+  }
+
+  /*
+   * The wallpaper: slow stepped loops on the marked rects only. Lit windows flicker,
+   * the tape marks chase, the last print and the beacons blink, the water glints and
+   * the barge drifts 8 units in a minute. Each change is one hard step, never a fade.
+   */
+  .os-wallpaper .lit {
+    animation: wp-flicker 7s steps(1, end) infinite;
+  }
+
+  .os-wallpaper .lit-b {
+    animation-duration: 11s;
+  }
+
+  .os-wallpaper .lit:nth-of-type(3n) {
+    animation-delay: -2.5s;
+  }
+
+  .os-wallpaper .lit:nth-of-type(3n + 1) {
+    animation-delay: -5s;
+  }
+
+  .os-wallpaper .tape {
+    animation: wp-chase 1.8s steps(1, end) infinite;
+  }
+
+  .os-wallpaper .tape:nth-of-type(3n + 2) {
+    animation-delay: -0.6s;
+  }
+
+  .os-wallpaper .tape:nth-of-type(3n) {
+    animation-delay: -1.2s;
+  }
+
+  .os-wallpaper .last {
+    animation: wp-blink 2s steps(1, end) infinite;
+  }
+
+  .os-wallpaper .beacon {
+    animation: wp-blink 3s steps(1, end) infinite;
+  }
+
+  .os-wallpaper .glint {
+    animation: wp-flicker 9s steps(1, end) infinite;
+  }
+
+  .os-wallpaper .glint:nth-of-type(2n) {
+    animation-delay: -4s;
+  }
+
+  .os-wallpaper .barge {
+    animation: wp-drift 60s steps(8, end) infinite alternate;
   }
 }
 
@@ -562,5 +894,52 @@
 @keyframes os-cell-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes wp-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  62% {
+    opacity: 0.35;
+  }
+
+  74% {
+    opacity: 1;
+  }
+
+  88% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes wp-chase {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  66% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes wp-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes wp-drift {
+  to {
+    transform: translateX(8px);
   }
 }
