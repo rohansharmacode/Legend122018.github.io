@@ -1,0 +1,76 @@
+# Builds the site and publishes dist/ to GitHub Pages.
+#
+# BEFORE THIS WORKFLOW CAN PUBLISH, the owner must switch the Pages source of the repository:
+#   Settings, Pages, Build and deployment, Source: "GitHub Actions".
+# Do this before the new site reaches main. While the source is still "Deploy from a branch",
+# the deploy job below fails and GitHub Pages serves the files on the branch as they are,
+# which is the unbuilt source and not the site.
+#
+# The custom domain is kept by public/CNAME (the build copies it into dist/) plus the
+# "Custom domain" field of the same Pages setting. With the "GitHub Actions" source it is the
+# setting that GitHub reads, so do not clear it. Keep public/CNAME as well.
+#
+# This workflow runs only on a push to main, or when someone starts it by hand from the
+# Actions tab. It does not run on pull requests or on other branches.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time. A run in progress is allowed to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Files that start with a dot are left out of the artefact. That drops .nojekyll,
+      # which is not needed here: a deployment from GitHub Actions never runs Jekyll.
+      - name: Upload dist as the Pages artefact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

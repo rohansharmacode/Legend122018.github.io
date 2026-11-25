@@ -1,0 +1,87 @@
+/*
+ * Orbit window. Pure DOM and CSS, no images and no motion.
+ * Colour, type and space come from tokens.css. The shell pads the window body.
+ */
+
+.orbit {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.orbit p {
+  margin: 0;
+}
+
+/* The honesty label. It is the first thing in the window. */
+.orbit__label {
+  justify-self: start;
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+}
+
+.orbit__sketch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+/* The phone: an outline and three empty outlined blocks. Nothing else is drawn. */
+.orbit__phone {
+  display: grid;
+  flex: none;
+  grid-auto-rows: 1fr;
+  gap: var(--space-2);
+  width: 9rem;
+  height: 17rem;
+  padding: var(--space-5) var(--space-3);
+  border: 2px solid var(--border-strong);
+  border-radius: calc(var(--radius-lg) * 4);
+}
+
+.orbit__block {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The callouts keep the list numbers of the browser, so they match the blocks. */
+.orbit__callouts {
+  display: grid;
+  flex: 1 1 15rem;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: var(--space-5);
+  max-width: 68ch;
+}
+
+.orbit__callouts li::marker {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.orbit__facts {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.orbit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

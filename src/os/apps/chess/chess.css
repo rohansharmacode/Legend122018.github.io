@@ -1,0 +1,401 @@
+/*
+ * Chess app. Every colour comes from the tokens in tokens.css.
+ * No motion is the base state. The two effects (piece slide, evaluation bar) sit in
+ * the last block, under prefers-reduced-motion: no-preference and the .chess--motion class.
+ */
+
+.chess {
+  /*
+   * White pieces must be light and black pieces dark in both themes, but the tokens swap
+   * between themes. These four names pick the right token for the scheme in use.
+   * The first set is right for the desk theme. light-dark() covers paper where it exists.
+   */
+  --chess-white: var(--text);
+  --chess-black: var(--bg);
+  --chess-light: var(--border);
+  --chess-dark: var(--surface-2);
+
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+@supports (color: light-dark(currentColor, currentColor)) {
+  .chess {
+    --chess-white: light-dark(var(--bg), var(--text));
+    --chess-black: light-dark(var(--text), var(--bg));
+    --chess-light: light-dark(var(--surface-2), var(--border));
+    --chess-dark: light-dark(var(--border), var(--surface-2));
+  }
+}
+
+.chess p,
+.chess h2,
+.chess h3,
+.chess ol {
+  margin: 0;
+}
+
+.chess-heading {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The honesty label. It stays on screen in every state. */
+.chess-label {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.chess-game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chess-main,
+.chess-poster {
+  display: grid;
+  grid-template-columns: minmax(0, 21rem) minmax(9rem, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.chess-poster-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* Evaluation bar and board, side by side. */
+.chess-stage {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chess-eval {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  width: 0.75rem;
+  /* Stop level with the bottom rank, above the file letters. */
+  margin-bottom: 1.25rem;
+  background: var(--chess-black);
+  border: 1px solid var(--border);
+  position: relative;
+}
+
+.chess-eval--flipped {
+  flex-direction: column;
+}
+
+.chess-eval-fill {
+  height: var(--chess-share, 50%);
+  background: var(--chess-white);
+}
+
+/* A tick at the level mark. */
+.chess-eval::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--border);
+}
+
+.chess-frame {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  grid-template-rows: auto 1.25rem;
+  min-width: 0;
+}
+
+.chess-ranks,
+.chess-files {
+  display: flex;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.chess-ranks {
+  flex-direction: column;
+}
+
+.chess-files {
+  grid-column: 2;
+}
+
+.chess-ranks span,
+.chess-files span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.chess-board {
+  border: 1px solid var(--border);
+}
+
+.chess-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.chess-cell {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.chess-board--poster .chess-cell {
+  cursor: default;
+}
+
+.chess-cell--light {
+  background: var(--chess-light);
+}
+
+.chess-cell--dark {
+  background: var(--chess-dark);
+}
+
+/* Each mark is a coloured band with a band of the page colour inside it, so it shows on both square colours. */
+.chess-cell--last {
+  box-shadow:
+    inset 0 0 0 2px var(--accent-2),
+    inset 0 0 0 3px var(--bg);
+}
+
+.chess-cell--selected {
+  box-shadow:
+    inset 0 0 0 3px var(--accent),
+    inset 0 0 0 5px var(--bg);
+}
+
+.chess-cell:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--bg);
+}
+
+.chess-cell--selected:focus-visible {
+  box-shadow:
+    inset 0 0 0 4px var(--bg),
+    inset 0 0 0 7px var(--accent);
+}
+
+/* A dot on each square the picked piece may go to. */
+.chess-cell--target::after {
+  content: "";
+  position: absolute;
+  inset: 34%;
+  z-index: 1;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+}
+
+.chess-piece {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.chess-piece--w {
+  fill: var(--chess-white);
+  stroke: var(--chess-black);
+}
+
+.chess-piece--b {
+  fill: var(--chess-black);
+  stroke: var(--chess-white);
+}
+
+/* Details drawn on top of a piece take the outline colour. */
+.chess-piece--w .chess-piece-mark {
+  fill: var(--chess-black);
+  stroke: none;
+}
+
+.chess-piece--b .chess-piece-mark {
+  fill: var(--chess-white);
+  stroke: none;
+}
+
+.chess-piece-line {
+  fill: none;
+}
+
+/* Move list, sides and status. */
+.chess-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chess-moves {
+  height: 12rem;
+  overflow-y: auto;
+  padding: var(--space-2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chess-moves ol {
+  padding-left: 2.5em;
+}
+
+.chess-moves li::marker {
+  color: var(--muted);
+}
+
+.chess-moves li span {
+  display: inline-block;
+  min-width: 4.5em;
+}
+
+.chess-moves-empty,
+.chess-sides {
+  color: var(--muted);
+}
+
+.chess-status {
+  font-weight: 600;
+}
+
+.chess-eval-text strong {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* Controls. */
+.chess-controls,
+.chess-options,
+.chess-depth,
+.chess-typed,
+.chess-real-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chess-options {
+  gap: var(--space-2) var(--space-5);
+}
+
+.chess-depth,
+.chess-typed {
+  font-family: var(--font-mono);
+}
+
+.chess-depth label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.chess-depth input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.chess-typed .field {
+  width: 7em;
+}
+
+/* The field is read-only when it is not the visitor's turn. It keeps focus, so it is not disabled. */
+.chess-typed .field:read-only {
+  background: var(--surface);
+  color: var(--muted);
+  border-style: dashed;
+}
+
+/* The message carries its own words, and the field gets a thicker border: colour is not the only cue. */
+.chess-illegal {
+  color: var(--down);
+  font-weight: 700;
+}
+
+/* Facts about the real engine. */
+.chess-real {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.chess-real p {
+  flex: 1 1 18rem;
+}
+
+/* A narrow window: the move list goes under the board. */
+@container (max-width: 34rem) {
+  .chess-main,
+  .chess-poster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chess-moves {
+    height: 7rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chess--motion .chess-eval-fill {
+    transition: height var(--dur) var(--ease-out);
+  }
+
+  .chess--motion .chess-piece--slide {
+    z-index: 3;
+    animation: chess-slide var(--dur) var(--ease-out);
+  }
+
+  @keyframes chess-slide {
+    from {
+      transform: translate(calc(var(--chess-dx, 0) * 100%), calc(var(--chess-dy, 0) * 100%));
+    }
+
+    to {
+      transform: none;
+    }
+  }
+}

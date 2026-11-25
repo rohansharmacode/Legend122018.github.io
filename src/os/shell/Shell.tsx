@@ -1,217 +1,470 @@
 /*
- * STUB SHELL. The shell coder replaces everything in this folder.
+ * The desk: status bar, workspace with windows, watchlist rail, command line and key bar.
  *
- * What works: a status bar, windows that open, focus and close, lazy app loading,
- * a live region for announcements, the "Plain view" button and deep links.
- * What is missing: move, resize, snap, maximise, the command line, the shortcut list
- * and saved layouts. See ARCHITECTURE.md for the accessibility baseline.
- *
- * The only things other code relies on are the Shell export and its props.
+ * State lives in the window manager reducer (wm.ts). This file wires it to the DOM:
+ * focus, keys, deep links, saved layout, the live region and the OsApi given to apps.
+ * Other code relies only on the Shell export and its props.
  */
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { getApp } from '../registry';
+import type { AppArgs, AppId, OsApi, ViewMode } from '../types';
+import { CommandLine } from './CommandLine';
 import {
-  Suspense,
-  lazy,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type LazyExoticComponent,
-} from 'react';
-import { identity } from '../../content/site';
-import { getApp, registry } from '../registry';
-import type { AppArgs, AppComponent, AppId, OsApi, ViewMode } from '../types';
-import { parseDeepLink } from './deeplink';
+  COMMAND_EVENT,
+  LISTING_APP,
+  runCommand,
+  type CommandEventDetail,
+  type Theme,
+} from './commands';
+import { formatDeepLink, parseDeepLink } from './deeplink';
+import { MOVE_HINT, RESIZE_HINT, keyAction, type Mode } from './keymap';
+import {
+  LAYOUT_KEY,
+  defaultLayout,
+  estimateWorkspace,
+  restoreLayout,
+  serialiseLayout,
+} from './layout';
+import { ShortcutsDialog } from './ShortcutsDialog';
+import { StatusBar } from './StatusBar';
+import { Watchlist } from './Watchlist';
+import { Window, windowDomId } from './Window';
+import {
+  displayRect,
+  findWindow,
+  topWindow,
+  wmReducer,
+  type Rect,
+  type Snap,
+  type WmState,
+} from './wm';
 import './shell.css';
 
 export interface ShellProps {
   setView: (view: ViewMode) => void;
+  /**
+   * True when the visitor asked for the desk from the plain view. Focus then starts on
+   * the top window. At page load it is false, so the desk never takes focus by itself.
+   */
+  takeFocus?: boolean;
 }
 
-interface WindowState {
-  /** One window per app in this stub, so the app id is also the window id. */
-  id: string;
-  appId: AppId;
-  title: string;
-  args?: AppArgs;
-  /** Stacking order. The highest number is on top. */
-  order: number;
-  /** Position in the open sequence. It sets the cascade offset. */
-  slot: number;
-}
+/** localStorage key for the desk theme. */
+export const THEME_KEY = 'os-theme';
 
-const lazyApps = new Map<AppId, LazyExoticComponent<AppComponent>>();
+/** A focus request for "whichever window is on top after the next render". */
+const TOP = '\u0000top';
 
-function lazyApp(id: AppId): LazyExoticComponent<AppComponent> {
-  let component = lazyApps.get(id);
-  if (!component) {
-    component = lazy(getApp(id).load);
-    lazyApps.set(id, component);
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    // Storage can be blocked. Carry on without it.
+    return null;
   }
-  return component;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+function writeStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Nothing to do. The value lasts for this page load only.
+  }
+}
+
+/** The saved layout or the default one, then the app named in the address on top. */
+function initialState(): WmState {
+  const viewport = estimateWorkspace({ width: window.innerWidth, height: window.innerHeight });
+  const base = restoreLayout(readStorage(LAYOUT_KEY), viewport) ?? defaultLayout(viewport);
+  const link = parseDeepLink(window.location.hash);
+  return link ? wmReducer(base, { type: 'open', appId: link.appId, args: link.args }) : base;
+}
+
+const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
+
+/** True unless the browser says motion is fine. No answer counts as "reduce". */
+function useReducedMotion(): boolean {
+  const [allowed, setAllowed] = useState(
+    () => typeof window.matchMedia === 'function' && window.matchMedia(MOTION_QUERY).matches,
   );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const media = window.matchMedia(MOTION_QUERY);
+    const onChange = () => setAllowed(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  return !allowed;
 }
 
-function initialLink() {
-  return parseDeepLink(window.location.hash) ?? { appId: 'home' as const };
+interface ModeState {
+  mode: Mode;
+  id: string;
+  /** Place and snap of the window when the mode began. Esc puts them back, and nothing else. */
+  origin: { rect: Rect; snap: Snap };
 }
 
-export function Shell({ setView }: ShellProps) {
-  const [windows, setWindows] = useState<WindowState[]>([]);
-  const [message, setMessage] = useState('');
-  const counter = useRef(0);
-  const focusNext = useRef<string | null>(null);
+export function Shell({ setView, takeFocus = false }: ShellProps) {
+  const [state, dispatch] = useReducer(wmReducer, undefined, initialState);
+  const [modeState, setModeState] = useState<ModeState | null>(null);
+  const [theme, setTheme] = useState<Theme>(() =>
+    readStorage(THEME_KEY) === 'paper' ? 'paper' : 'desk',
+  );
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [live, setLive] = useState({ text: '', count: 0 });
+  const reducedMotion = useReducedMotion();
 
-  const openApp = useCallback((appId: AppId, args?: AppArgs) => {
-    counter.current += 1;
-    const order = counter.current;
-    focusNext.current = appId;
-    setWindows((current) => {
-      const existing = current.find((item) => item.id === appId);
-      if (existing) {
-        return current.map((item) =>
-          item.id === appId ? { ...item, order, ...(args ? { args } : {}) } : item,
-        );
+  const desk = useRef<HTMLElement>(null);
+  const commandInput = useRef<HTMLInputElement>(null);
+  const helpButton = useRef<HTMLButtonElement>(null);
+  const focusRequest = useRef<string | null>(takeFocus ? TOP : null);
+  const [, render] = useReducer((count: number) => count + 1, 0);
+  const booted = useRef(false);
+  // The layout is saved only after the visitor changes it.
+  const loadedWindows = useRef(state.windows);
+
+  // Event handlers read the newest state through these refs.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const mode = modeState && findWindow(state, modeState.id) ? modeState : null;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  const announce = useCallback((message: string) => {
+    setLive((current) => ({ text: message, count: current.count + 1 }));
+  }, []);
+
+  /** Ask for keyboard focus on a window (or TOP) once the next render is done. */
+  const requestFocus = useCallback((target: string) => {
+    focusRequest.current = target;
+    // The action beside this call may change nothing, so make sure a render follows.
+    render();
+  }, []);
+
+  const openApp = useCallback(
+    (appId: AppId, args?: AppArgs) => {
+      dispatch({ type: 'open', appId, args });
+      requestFocus(appId);
+    },
+    [requestFocus],
+  );
+
+  const focusWindow = useCallback(
+    (windowId: string) => {
+      dispatch({ type: 'focus', id: windowId });
+      requestFocus(windowId);
+    },
+    [requestFocus],
+  );
+
+  const closeWindow = useCallback(
+    (windowId: string) => {
+      const frame = document.getElementById(windowDomId(windowId));
+      const active = document.activeElement;
+      dispatch({ type: 'close', id: windowId });
+      setModeState((current) => (current?.id === windowId ? null : current));
+      // Keep keyboard users on the desk when their window goes away.
+      if (!active || active === document.body || frame?.contains(active)) {
+        requestFocus(TOP);
       }
-      const created: WindowState = {
-        id: appId,
-        appId,
-        title: getApp(appId).title,
-        order,
-        slot: current.length,
-        ...(args ? { args } : {}),
-      };
-      return [...current, created];
-    });
-  }, []);
-
-  const closeWindow = useCallback((windowId: string) => {
-    setWindows((current) => current.filter((item) => item.id !== windowId));
-  }, []);
-
-  const focusWindow = useCallback((windowId: string) => {
-    counter.current += 1;
-    const order = counter.current;
-    setWindows((current) =>
-      current.map((item) => (item.id === windowId ? { ...item, order } : item)),
-    );
-  }, []);
+    },
+    [requestFocus],
+  );
 
   const setTitle = useCallback((windowId: string, title: string) => {
-    setWindows((current) =>
-      current.map((item) => (item.id === windowId ? { ...item, title } : item)),
-    );
+    dispatch({ type: 'setTitle', id: windowId, title });
   }, []);
 
   const os = useMemo<OsApi>(
-    () => ({
-      openApp,
-      closeWindow,
-      focusWindow,
-      setTitle,
-      announce: setMessage,
-      setView,
-      reducedMotion: prefersReducedMotion(),
-    }),
-    [openApp, closeWindow, focusWindow, setTitle, setView],
+    () => ({ openApp, closeWindow, focusWindow, setTitle, announce, setView, reducedMotion }),
+    [openApp, closeWindow, focusWindow, setTitle, announce, setView, reducedMotion],
   );
 
-  // Open the deep-linked app, or Home, and follow later hash changes.
+  const changeTheme = useCallback((next: Theme) => {
+    setTheme(next);
+    writeStorage(THEME_KEY, next);
+  }, []);
+
+  /** Start a keyboard mode on a window, or end it when it is already on. */
+  const toggleMode = useCallback(
+    (wanted: Mode, windowId: string) => {
+      const current = modeRef.current;
+      if (current && current.mode === wanted && current.id === windowId) {
+        setModeState(null);
+        return;
+      }
+      const target = findWindow(stateRef.current, windowId);
+      if (!target) {
+        return;
+      }
+      // Focus first: leaving the old mode button ends the old mode, then the new one starts.
+      document
+        .getElementById(windowDomId(windowId))
+        ?.querySelector<HTMLElement>(`[data-mode="${wanted}"]`)
+        ?.focus();
+      setModeState({
+        mode: wanted,
+        id: windowId,
+        origin: { rect: target.rect, snap: target.snap },
+      });
+      announce(wanted === 'move' ? MOVE_HINT : RESIZE_HINT);
+    },
+    [announce],
+  );
+
+  /** Run a line from the command line, the key bar or an app. Gives the reply. */
+  const execute = useCallback(
+    (input: string, from?: string): string => {
+      const { message, effect } = runCommand(input, stateRef.current, from);
+      switch (effect?.type) {
+        case 'open':
+          openApp(effect.appId, effect.args);
+          break;
+        case 'focus':
+          focusWindow(effect.id);
+          break;
+        case 'close':
+          closeWindow(effect.id);
+          break;
+        case 'snap':
+          dispatch({ type: 'snap', id: effect.id, snap: effect.snap });
+          break;
+        case 'theme':
+          changeTheme(effect.theme);
+          break;
+        case 'plain':
+          setView('plain');
+          break;
+        case 'help':
+          setHelpOpen(true);
+          break;
+        default:
+          break;
+      }
+      return message;
+    },
+    [openApp, focusWindow, closeWindow, changeTheme, setView],
+  );
+
+  // Windows that are on screen at load do not fade in. Later ones may.
   useEffect(() => {
-    const first = initialLink();
-    openApp(first.appId, first.args);
+    booted.current = true;
+  }, []);
+
+  // Move keyboard focus after a render, when an action asked for it.
+  useEffect(() => {
+    const request = focusRequest.current;
+    if (request === null) {
+      return;
+    }
+    focusRequest.current = null;
+    const id = request === TOP ? topWindow(state)?.id : request;
+    const frame = id ? document.getElementById(windowDomId(id)) : null;
+    (frame ?? commandInput.current)?.focus();
+  });
+
+  // Keep the workspace size in step with the element.
+  useEffect(() => {
+    const element = desk.current;
+    if (!element) {
+      return;
+    }
+    const measure = () => {
+      dispatch({
+        type: 'viewport',
+        size: { width: element.clientWidth, height: element.clientHeight },
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // Save the layout whenever a window changes.
+  useEffect(() => {
+    if (state.windows !== loadedWindows.current) {
+      writeStorage(LAYOUT_KEY, serialiseLayout(stateRef.current));
+    }
+  }, [state.windows]);
+
+  // The address names the focused app, so a copied link opens the same window.
+  const top = topWindow(state);
+  const hash = top ? formatDeepLink(top.appId, top.args) : '';
+  useEffect(() => {
+    if (window.location.hash === hash) {
+      return;
+    }
+    const url = hash || window.location.pathname + window.location.search;
+    window.history.replaceState(window.history.state, '', url);
+  }, [hash]);
+
+  // Follow links to "#/app/<id>" and commands sent by apps.
+  useEffect(() => {
     const onHashChange = () => {
       const link = parseDeepLink(window.location.hash);
       if (link) {
         openApp(link.appId, link.args);
       }
     };
+    const onCommand = (event: Event) => {
+      const detail = (event as CustomEvent<CommandEventDetail | undefined>).detail;
+      if (detail && typeof detail.input === 'string') {
+        detail.reply = execute(detail.input, detail.from);
+      }
+    };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [openApp]);
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener(COMMAND_EVENT, onCommand);
+    };
+  }, [openApp, execute]);
 
-  // Move keyboard focus to a window that was just opened or raised from the bar.
+  // A keyboard mode ends when focus leaves its button. Tab is never held back.
   useEffect(() => {
-    const target = focusNext.current;
-    if (target) {
-      focusNext.current = null;
-      document.getElementById(`window-${target}`)?.focus();
+    if (!modeState) {
+      return;
     }
-  }, [windows]);
+    const onFocusOut = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.matches(`[data-mode="${modeState.mode}"]`)) {
+        setModeState(null);
+      }
+    };
+    document.addEventListener('focusout', onFocusOut);
+    return () => document.removeEventListener('focusout', onFocusOut);
+  }, [modeState]);
+
+  // The keyboard map. See keymap.ts for the chords.
+  // The chords are caught before the page sees them, text fields included: the Console
+  // input is where focus mostly is, and the keys must work from there. Plain typing and
+  // AltGr never match a chord, so they pass through.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const current = modeRef.current;
+      const action = event.defaultPrevented ? null : keyAction(event, current?.mode ?? null);
+      if (!action) {
+        return;
+      }
+      if (action.type === 'leave') {
+        setModeState(null);
+        return;
+      }
+      const focused = topWindow(stateRef.current);
+      switch (action.type) {
+        case 'launcher':
+          commandInput.current?.focus();
+          commandInput.current?.select();
+          break;
+        case 'cycle':
+          dispatch({ type: 'cycle', dir: action.dir });
+          requestFocus(TOP);
+          break;
+        case 'close':
+          if (focused) {
+            closeWindow(focused.id);
+          }
+          break;
+        case 'mode':
+          if (focused) {
+            toggleMode(action.mode, focused.id);
+          }
+          break;
+        case 'nudge':
+          if (current?.mode === 'move') {
+            dispatch({ type: 'moveBy', id: current.id, dx: action.dx, dy: action.dy });
+          } else if (current) {
+            dispatch({ type: 'resizeBy', id: current.id, dw: action.dx, dh: action.dy });
+          }
+          break;
+        case 'snap':
+          if (current) {
+            dispatch({ type: 'snap', id: current.id, snap: action.snap });
+          }
+          break;
+        case 'cancel':
+          if (current) {
+            dispatch({ type: 'setGeometry', id: current.id, ...current.origin });
+          }
+          setModeState(null);
+          break;
+        case 'drop':
+          setModeState(null);
+          break;
+        default:
+          break;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [closeWindow, toggleMode, requestFocus]);
+
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    helpButton.current?.focus();
+  }, []);
 
   return (
-    <div className="os-shell">
-      <header className="os-bar">
-        <h1 className="os-bar__name">{identity.name}</h1>
-        <nav className="os-bar__apps" aria-label="Apps">
-          {registry.map((app) => (
-            <button key={app.id} type="button" className="btn" onClick={() => openApp(app.id)}>
-              {app.title}
-            </button>
-          ))}
-        </nav>
-        <button type="button" className="btn" onClick={() => setView('plain')}>
-          Plain view
-        </button>
-      </header>
+    <div className="os-shell" data-theme={theme}>
+      <StatusBar
+        reducedMotion={reducedMotion}
+        theme={theme}
+        onTheme={changeTheme}
+        onPlain={() => setView('plain')}
+        onHelp={() => setHelpOpen((open) => !open)}
+        helpOpen={helpOpen}
+        helpButton={helpButton}
+      />
 
-      <main className="os-desk" aria-label="Desktop">
-        {windows.map((item) => {
-          const App = lazyApp(item.appId);
-          const size = getApp(item.appId).defaultSize;
-          const titleId = `window-${item.id}-title`;
-          return (
-            <section
-              key={item.id}
-              id={`window-${item.id}`}
-              className="os-window"
-              role="dialog"
-              aria-labelledby={titleId}
-              tabIndex={-1}
-              style={{
-                zIndex: item.order,
-                top: 24 + item.slot * 28,
-                left: 24 + item.slot * 28,
-                width: size.width,
-                height: size.height,
-              }}
-              onPointerDown={() => focusWindow(item.id)}
-            >
-              <header className="os-window__bar">
-                <h2 id={titleId} className="os-window__title">
-                  {item.title}
-                </h2>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-label={`Close ${item.title}`}
-                  onClick={() => closeWindow(item.id)}
-                >
-                  Close
-                </button>
-              </header>
-              <div className="os-window__body">
-                <Suspense fallback={<p>Loading.</p>}>
-                  {item.args ? (
-                    <App windowId={item.id} os={os} args={item.args} />
-                  ) : (
-                    <App windowId={item.id} os={os} />
-                  )}
-                </Suspense>
-              </div>
-            </section>
-          );
-        })}
+      <main className="os-desk" ref={desk} aria-label="Desk">
+        {state.windows.map((win) => (
+          <Window
+            key={win.id}
+            win={win}
+            rect={displayRect(win, state.viewport)}
+            focused={win.id === top?.id}
+            mode={mode?.id === win.id ? mode.mode : null}
+            animate={booted.current}
+            os={os}
+            dispatch={dispatch}
+            onClose={closeWindow}
+            onMode={toggleMode}
+          />
+        ))}
+        {state.windows.length === 0 ? (
+          <p className="os-desk__empty">No open windows. Pick an app from the key bar below.</p>
+        ) : null}
       </main>
 
-      <div className="visually-hidden" role="status" aria-live="polite">
-        {message}
+      <Watchlist
+        listingName={getApp(LISTING_APP).title}
+        onOpen={(sym) => openApp(LISTING_APP, { sym })}
+      />
+
+      <CommandLine
+        input={commandInput}
+        onRun={(text) => {
+          const reply = execute(text);
+          announce(reply);
+          return reply;
+        }}
+        onEscape={() => requestFocus(TOP)}
+      />
+
+      {helpOpen ? <ShortcutsDialog onClose={closeHelp} /> : null}
+
+      <div className="os-live visually-hidden" role="status" aria-live="polite">
+        {/* A new element each time, so a repeated message is read again. */}
+        <span key={live.count}>{live.text}</span>
       </div>
     </div>
   );

@@ -1,0 +1,62 @@
+---
+/*
+ * Document shell for the plain view pages: the head tags and the two base stylesheets.
+ * Pages put their content in the default slot.
+ * The page carries data-theme="auto": paper in a light scheme, desk in a dark one.
+ */
+import sansFont from '@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2?url';
+import { headlineResults, identity, meta } from '../content/site';
+import { OG_IMAGE_SIZE, THEME_COLOUR, ogImageAlt, ogLocale } from './plain';
+import '../styles/tokens.css';
+import '../styles/plain.css';
+
+interface Props {
+  /** Page title. Defaults to the site title. */
+  title?: string;
+  /** Set to true to keep the page out of search results. It then has no canonical address. */
+  noindex?: boolean;
+}
+
+const { title = meta.title, noindex = false } = Astro.props;
+const site = Astro.site ?? new URL(identity.siteUrl);
+const canonical = new URL(Astro.url.pathname, site).href;
+const ogImage = new URL(meta.ogImage, site).href;
+const imageAlt = ogImageAlt(identity, headlineResults);
+---
+
+<!doctype html>
+<html lang={meta.lang} data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={meta.description} />
+    <meta name="author" content={identity.name} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content={THEME_COLOUR.dark} />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content={THEME_COLOUR.light} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {/* The body face is on the first screen. Fetching it early avoids a late swap. */}
+    <link rel="preload" href={sansFont} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={identity.name} />
+    <meta property="og:locale" content={ogLocale(meta.lang)} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={meta.description} />
+    {!noindex && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content={String(OG_IMAGE_SIZE.width)} />
+    <meta property="og:image:height" content={String(OG_IMAGE_SIZE.height)} />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={meta.description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

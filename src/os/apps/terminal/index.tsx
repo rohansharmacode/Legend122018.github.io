@@ -1,14 +1,313 @@
 /*
- * Stub for the "terminal" app. The coder who owns this folder replaces it.
- * Keep the default export and the AppProps contract from src/os/types.ts.
+ * Console (CLI). A command line over the content model.
+ * The output is a role="log" region and the input is a real, labelled text input.
+ * interpret.ts decides what a line means. This file shows the result and carries out the action.
+ * There is no typewriter effect. Only the "sprt" egg prints over time, and only with motion allowed.
  */
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import { site } from '../../../content/site';
+import { getApp } from '../../registry';
+import { sendShellCommand } from '../../shell/commands';
 import type { AppProps } from '../../types';
+import { complete } from './complete';
+import { EMPTY_HISTORY, newer, older, record } from './history';
+import { READY, interpret, noAnswerLine } from './interpret';
+import { runSprt, sprtText } from './sprt';
+import { out, type OutputLine } from './text';
+import './terminal.css';
 
-export default function TerminalApp(_props: AppProps) {
+interface LogLine extends OutputLine {
+  id: number;
+  /** A "row" is a checkpoint of the egg. It shows like "out" but is not read out. */
+  kind: 'echo' | 'out' | 'row';
+}
+
+/** Lines the egg still has to print, with their kind. */
+interface WaitingGroup {
+  lines: OutputLine[];
+  kind: LogLine['kind'];
+}
+
+/** Buttons for the common commands. A press runs the command. */
+const CHIPS: readonly string[] = ['help', 'intro', 'current', 'book', 'tape', 'files', 'links', 'flat'];
+
+/** Oldest lines drop off after this many. */
+const LOG_LIMIT = 400;
+
+/** Gap between rows of the egg when motion is allowed. */
+const ROW_GAP_MS = 150;
+
+/** The log follows new lines only while its end is within this many pixels of view. */
+const PIN_SLACK_PX = 24;
+
+function LineText({ line }: { line: OutputLine }) {
+  const link = line.link;
+  const at = link ? line.text.indexOf(link.text) : -1;
+  if (!link || at === -1) {
+    return <>{line.text}</>;
+  }
+  const external = /^https?:/.test(link.href);
   return (
-    <section className="app-stub">
-      <h2>Terminal</h2>
-      <p>This app is a placeholder. The real one is on its way.</p>
-    </section>
+    <>
+      {line.text.slice(0, at)}
+      {external ? (
+        <a href={link.href} target="_blank" rel="noreferrer noopener">
+          {link.text}
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+      ) : (
+        <a href={link.href}>{link.text}</a>
+      )}
+      {line.text.slice(at + link.text.length)}
+    </>
+  );
+}
+
+export default function TerminalApp({ windowId, os }: AppProps) {
+  const [log, setLog] = useState<LogLine[]>([{ id: 0, kind: 'out', text: READY }]);
+  const [value, setValue] = useState('');
+  const history = useRef(EMPTY_HISTORY);
+  const nextId = useRef(1);
+  /** Groups of egg lines still to print, and the timer that prints them. */
+  const waiting = useRef<WaitingGroup[]>([]);
+  const timer = useRef<number | null>(null);
+  /** True while the end of the log is in view. A visitor who scrolls up to read is left there. */
+  const pinned = useRef(true);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const hintId = useId();
+
+  const append = useCallback((lines: readonly OutputLine[], kind: LogLine['kind'] = 'out') => {
+    if (lines.length === 0) {
+      return;
+    }
+    const added = lines.map((line) => {
+      const id = nextId.current;
+      nextId.current += 1;
+      return { ...line, id, kind };
+    });
+    setLog((current) => [...current, ...added].slice(-LOG_LIMIT));
+  }, []);
+
+  const stopTimer = useCallback(() => {
+    if (timer.current !== null) {
+      window.clearInterval(timer.current);
+      timer.current = null;
+    }
+  }, []);
+
+  /** Print anything the egg still holds, at once. */
+  const flushWaiting = useCallback(() => {
+    stopTimer();
+    for (const group of waiting.current) {
+      append(group.lines, group.kind);
+    }
+    waiting.current = [];
+  }, [append, stopTimer]);
+
+  const startSprt = useCallback(() => {
+    const text = sprtText(runSprt(Math.random), os.reducedMotion);
+    if (text.rows.length === 0) {
+      append([out(text.header), ...text.verdict.map(out)]);
+      return;
+    }
+    append([out(text.header)]);
+    waiting.current = [
+      ...text.rows.map((row): WaitingGroup => ({ lines: [out(row)], kind: 'row' })),
+      { lines: text.verdict.map(out), kind: 'out' },
+    ];
+    timer.current = window.setInterval(() => {
+      const group = waiting.current.shift();
+      if (group) {
+        append(group.lines, group.kind);
+      }
+      if (waiting.current.length === 0) {
+        stopTimer();
+      }
+    }, ROW_GAP_MS);
+  }, [append, os.reducedMotion, stopTimer]);
+
+  const run = useCallback(
+    (raw: string) => {
+      const typed = raw.trim();
+      if (typed === '') {
+        return;
+      }
+      flushWaiting();
+      // A command from the visitor brings the newest output back into view.
+      pinned.current = true;
+      history.current = record(history.current, typed);
+      const { lines, action } = interpret(typed, site);
+
+      if (action?.type === 'clear') {
+        setLog([]);
+        os.announce('Console cleared.');
+        return;
+      }
+      append([out(`> ${typed}`)], 'echo');
+      append(lines);
+
+      switch (action?.type) {
+        case 'open':
+          if (action.args) {
+            os.openApp(action.app, action.args);
+          } else {
+            os.openApp(action.app);
+          }
+          break;
+        case 'view':
+          os.setView(action.view);
+          break;
+        case 'shell': {
+          // The shell acts on the window behind this one and gives back the line to print.
+          const reply = sendShellCommand(action.input, windowId);
+          append([reply ? out(reply) : noAnswerLine(action.input)]);
+          break;
+        }
+        case 'sprt':
+          startSprt();
+          break;
+        default:
+          break;
+      }
+    },
+    [append, flushWaiting, os, startSprt, windowId],
+  );
+
+  // Stop the egg timer when the window closes.
+  useEffect(() => stopTimer, [stopTimer]);
+
+  // Keep the newest line in view, unless the visitor has scrolled up to read.
+  useEffect(() => {
+    const element = logRef.current;
+    if (element && pinned.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [log]);
+
+  function onLogScroll() {
+    const element = logRef.current;
+    if (element) {
+      pinned.current =
+        element.scrollHeight - element.scrollTop - element.clientHeight <= PIN_SLACK_PX;
+    }
+  }
+
+  // Put the caret in the input when the Console opens, unless focus is busy in another window.
+  useEffect(() => {
+    const active = document.activeElement;
+    const frame = rootRef.current?.closest('[role="dialog"]');
+    if (!active || active === document.body || frame?.contains(active)) {
+      inputRef.current?.focus();
+    }
+  }, []);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    run(value);
+    setValue('');
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) {
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      const step =
+        event.key === 'ArrowUp' ? older(history.current, value) : newer(history.current);
+      if (step) {
+        event.preventDefault();
+        history.current = step.history;
+        setValue(step.value);
+      }
+      return;
+    }
+    if (event.key === 'Tab' && !event.shiftKey) {
+      // Complete only with the caret at the end. With nothing to complete, Tab moves focus as usual.
+      const atEnd = event.currentTarget.selectionStart === value.length;
+      const completed = atEnd ? complete(value, site) : null;
+      if (completed !== null) {
+        event.preventDefault();
+        setValue(completed);
+        os.announce(`Completed: ${completed.trim()}`);
+      }
+    }
+  }
+
+  return (
+    <div className="terminal" ref={rootRef}>
+      <h2 className="visually-hidden">{getApp('terminal').title}</h2>
+
+      <div
+        ref={logRef}
+        className="terminal-log focus-inset"
+        role="log"
+        aria-label="Console output"
+        tabIndex={0}
+        onScroll={onLogScroll}
+      >
+        {log.map((line) => (
+          // The log is a polite live region. Egg rows opt out, so a screen reader hears the
+          // header and the verdict and not a queue of checkpoints.
+          <p
+            key={line.id}
+            className={`terminal-line terminal-line--${line.kind}`}
+            aria-live={line.kind === 'row' ? 'off' : undefined}
+          >
+            <LineText line={line} />
+          </p>
+        ))}
+      </div>
+
+      <form className="terminal-form" onSubmit={onSubmit}>
+        <label className="visually-hidden" htmlFor={inputId}>
+          Console command
+        </label>
+        <span className="terminal-prompt" aria-hidden="true">
+          &gt;
+        </span>
+        <input
+          ref={inputRef}
+          id={inputId}
+          className="field terminal-input"
+          type="text"
+          value={value}
+          maxLength={200}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-describedby={hintId}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <button type="submit" className="btn btn--primary">
+          Run
+        </button>
+      </form>
+
+      <p id={hintId} className="terminal-hint">
+        Up and Down recall commands. Tab completes a name. With nothing to complete, Tab leaves the
+        console.
+      </p>
+
+      <div className="terminal-chips" role="group" aria-label="Common commands">
+        {CHIPS.map((command) => (
+          <button key={command} type="button" className="btn" onClick={() => run(command)}>
+            {command}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

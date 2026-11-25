@@ -30,10 +30,10 @@ test.describe('plain view with JavaScript disabled', () => {
 test.describe('OS view on a 1440x900 desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('mounts the shell and opens the Home window', async ({ page }) => {
+  test('mounts the shell and opens the Tear Sheet window', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-view', 'os');
-    await expect(page.getByRole('dialog', { name: 'Home' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
     await expect(page.locator('#plain-root')).toBeHidden();
     // The OS stylesheets load with the OS bundle. A fixed shell proves they arrived.
     await expect(page.locator('.os-shell')).toHaveCSS('position', 'fixed');
@@ -41,12 +41,12 @@ test.describe('OS view on a 1440x900 desktop', () => {
 
   test('opens the app named in a deep link', async ({ page }) => {
     await page.goto('/#/app/chess');
-    await expect(page.getByRole('dialog', { name: 'Chess' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Chess', exact: true })).toBeVisible();
   });
 
   test('switches to the plain view and back without a reload', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Plain view' }).click();
+    await page.getByRole('button', { name: 'Plain view', exact: true }).first().click();
     await expect(page.locator('html')).toHaveAttribute('data-view', 'plain');
     await expect(page.getByRole('heading', { level: 1, name: identity.name })).toBeVisible();
     await expect(page.locator('#os-root')).toBeHidden();
@@ -56,14 +56,27 @@ test.describe('OS view on a 1440x900 desktop', () => {
     await expect(page.locator('html')).toHaveAttribute('data-view', 'plain');
 
     await page.getByRole('button', { name: 'Desktop view' }).click();
-    await expect(page.getByRole('dialog', { name: 'Home' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
   });
 });
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('gets the plain view and does not download the OS bundle', async ({ page }) => {
+  test('gets the plain view, with no way into the desk', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'plain');
+    await expect(page.getByRole('heading', { level: 1, name: identity.name })).toBeVisible();
+    // The desk needs a wide screen and a fine pointer, so the switch is not offered here.
+    await expect(page.locator('#desktop-view')).toBeHidden();
+    await expect(page.locator('#os-root')).toBeHidden();
+  });
+});
+
+test.describe('plain view chosen on a desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('downloads the OS bundle only when the visitor asks for the desk', async ({ page }) => {
     const scripts: string[] = [];
     const styles: string[] = [];
     page.on('request', (request) => {
@@ -74,22 +87,26 @@ test.describe('phone', () => {
         styles.push(request.url());
       }
     });
+    await page.addInitScript(() => {
+      if (window.localStorage.getItem('view') === null) {
+        window.localStorage.setItem('view', 'plain');
+      }
+    });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-view', 'plain');
-    await expect(page.getByRole('heading', { level: 1, name: identity.name })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Desktop view' })).toBeVisible();
     await page.waitForLoadState('networkidle');
     // One boot script and one page stylesheet. Nothing from the OS yet.
-    const phoneScripts = scripts.length;
-    const phoneStyles = styles.length;
+    const plainScripts = scripts.length;
+    const plainStyles = styles.length;
 
     // Asking for the desktop view is what loads the OS bundle.
     await page.getByRole('button', { name: 'Desktop view' }).click();
-    await expect(page.getByRole('dialog', { name: 'Home' })).toBeVisible();
-    expect(phoneScripts).toBeLessThanOrEqual(1);
-    expect(phoneStyles).toBeLessThanOrEqual(1);
-    expect(scripts.length).toBeGreaterThan(phoneScripts);
-    expect(styles.length).toBeGreaterThan(phoneStyles);
+    await expect(page.getByRole('dialog', { name: 'Tear Sheet', exact: true })).toBeVisible();
+    expect(plainScripts).toBeLessThanOrEqual(1);
+    expect(plainStyles).toBeLessThanOrEqual(1);
+    expect(scripts.length).toBeGreaterThan(plainScripts);
+    expect(styles.length).toBeGreaterThan(plainStyles);
   });
 });
 

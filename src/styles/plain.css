@@ -3,13 +3,16 @@
  * on a phone and in print. This file is linked on every page, with tokens.css.
  *
  * Part 1 is the base that both views share: document, type, links and focus.
- * Part 2 is the plain view layout. STUB: the plain view coder refines it.
- * Part 3 is print.
+ * Part 2 is the plain view layout: one column, results first.
+ * Part 3 is print: a clean tear sheet on paper.
  *
  * Type rules from the design spec:
  *   All plain view text is the sans face, 16px or larger, line height 1.55, 68 characters wide.
- *   The sans face has two weights: 400 and 600. Do not ask for 700.
- *   The mono face is for figures and short labels. The display face is not used on this page.
+ *   The sans face has two weights: 400 and 600. Do not ask it for 700.
+ *   The mono face is for figures and short labels. It has two weights: 400 and 700.
+ *   The display face is not used on this page.
+ *
+ * Colour, type, space and shape come from tokens.css. Do not write a colour value here.
  */
 
 /* Part 1: base */
@@ -116,166 +119,306 @@ a:hover {
   color: var(--muted);
 }
 
-/* Part 2: plain view layout (stub) */
+/*
+ * Part 2: plain view layout.
+ * Element defaults sit inside :where(), so any class below overrides them.
+ */
 
 .plain {
-  max-width: 62rem;
+  max-width: 60rem;
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--space-6);
+  overflow-wrap: break-word;
 }
 
-.plain p,
-.lede,
-.prose {
+:where(.plain) :is(p, ul, dl, table) {
+  margin: var(--space-3) 0 0;
+}
+
+:where(.plain) :is(p, dd) {
   max-width: 68ch;
 }
 
-.plain-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border);
+:where(.plain) ul {
+  padding-left: var(--space-5);
 }
 
-.plain-header__name {
+:where(.plain) dd {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 600;
 }
 
-.plain-nav ul,
-.link-list,
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+:where(.plain) h1 {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.plain-nav a,
-.link-list a {
-  display: inline-block;
-  min-height: 24px;
-}
-
-.view-button {
-  min-height: 2rem;
-  padding: var(--space-1) var(--space-3);
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.plain h1 {
-  margin: var(--space-6) 0 var(--space-3);
   font-size: var(--text-2xl);
   line-height: 1.1;
 }
 
-.plain h2 {
-  margin: var(--space-6) 0 var(--space-3);
+:where(.plain) h2 {
+  margin: var(--space-6) 0 0;
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
   font-size: var(--text-xl);
 }
 
-.plain h3 {
-  margin: var(--space-5) 0 var(--space-2);
+:where(.plain) h3 {
+  margin: var(--space-5) 0 0;
   font-size: var(--text-lg);
 }
 
-.plain h4 {
-  margin: 0 0 var(--space-1);
+:where(.plain) h4 {
+  margin: var(--space-4) 0 0;
   font-size: var(--text-md);
+}
+
+:where(.plain) section {
+  scroll-margin-top: var(--space-3);
+}
+
+/* Buttons, and the two links that look like one. 44px tall, so they are easy to hit. */
+.plain-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.plain-button--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.plain-button:hover {
+  text-decoration: underline;
+}
+
+/*
+ * The desktop view needs scripting, a wide screen and a fine pointer.
+ * boot.ts also keeps this button hidden until it runs.
+ */
+@media (scripting: none), (max-width: 59.99rem), (pointer: coarse) {
+  #desktop-view {
+    display: none;
+  }
+}
+
+/* Top: name, headline, four results, links. This is the first screen. */
+.top__bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.top__bar .plain-button {
+  flex: none;
 }
 
 .lede {
   font-size: var(--text-lg);
+  line-height: 1.4;
 }
 
 .results {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
-  margin: var(--space-5) 0;
+  margin-top: var(--space-5);
   padding: 0;
   list-style: none;
 }
 
-.results li,
-.card {
-  padding: var(--space-4);
+.results li {
+  padding: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 
-.results__place {
+.results__figure {
   display: block;
+  color: var(--accent);
   font-family: var(--font-mono);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-  gap: var(--space-3);
+.results__caption {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.top__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.link-row,
+.plain-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.card p {
-  margin: var(--space-2) 0 0;
+/* Padding makes each link a comfortable target. :where() lets .plain-button keep its own. */
+:where(.link-row, .plain-nav, .contact-links) a {
+  display: inline-block;
+  padding: var(--space-2) 0;
 }
 
-.tag-list {
-  gap: var(--space-1) var(--space-2);
-  margin-top: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
+.plain-nav a {
   color: var(--muted);
 }
 
-.table-wrap {
-  overflow-x: auto;
+.bio {
+  margin-top: var(--space-5);
 }
 
+/* Tables: competitions and experience. */
 .plain table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.plain th,
-.plain td {
-  padding: var(--space-2) var(--space-3);
+.plain caption {
+  padding-bottom: var(--space-2);
+  color: var(--muted);
+  text-align: left;
+}
+
+.plain :is(th, td) {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 
-.plain thead th {
-  color: var(--muted);
-  font-size: var(--text-sm);
+.plain :is(th, td):last-child {
+  padding-right: 0;
 }
 
-.plain dt {
+.plain thead th {
+  color: var(--muted);
+}
+
+.when {
+  color: var(--muted);
+}
+
+td.when {
+  white-space: nowrap;
+}
+
+.result {
+  font-weight: 600;
+}
+
+/* Term and detail pairs: earlier record, project facts, skills. */
+.record {
+  margin: 0;
+}
+
+.record div {
   margin-top: var(--space-3);
 }
 
-.plain dd {
+/* Projects: three featured in full, then the rest in a compact grid. */
+.project {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.project--featured {
+  background: var(--surface);
+}
+
+.project h3 {
   margin: 0;
+}
+
+/* A project link stands alone on its line. Padding makes it a 24px target or more. */
+:where(.project) a {
+  display: inline-block;
+  padding: var(--space-1) 0;
+}
+
+.more-projects {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.more-projects .project {
+  margin: 0;
+}
+
+.more-projects h3 {
+  font-size: var(--text-md);
+}
+
+/* Short lists set as a sentence: interests and communities. */
+.inline-list {
+  padding: 0;
+  list-style: none;
+}
+
+.inline-list li {
+  display: inline;
+}
+
+.inline-list li:not(:last-child)::after {
+  content: ', ';
+}
+
+/* Contact. One click selects the whole address. */
+.address {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Room for the copy message, so nothing moves when it appears. */
+.status {
+  min-height: 1.55em;
+  margin-top: var(--space-2);
+  color: var(--muted);
+}
+
+.contact-links {
+  padding: 0;
+  list-style: none;
 }
 
 .plain-footer {
@@ -283,12 +426,71 @@ a:hover {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: var(--text-sm);
+}
+
+/* Under 600px each table row becomes a stacked block. The header row stays for screen readers. */
+@media (max-width: 37.49rem) {
+  .plain :is(table, caption, thead, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .plain thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .plain tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .plain tbody tr {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .plain td:empty {
+    display: none;
+  }
+
+  td.when {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 37.5rem) {
+  .record div {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@media (min-width: 48rem) {
+  .results {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .more-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 60rem) {
+  .results__figure {
+    font-size: var(--text-2xl);
+  }
 }
 
 /*
- * Part 3: print. tokens.css switches every theme to paper for print and turns the shadow off.
- * A4, no controls, links spelt out, rows kept whole.
+ * Part 3: print. A tear sheet on A4, aimed at two pages. It replaces a downloadable CV.
+ * tokens.css switches every theme to paper for print and turns the shadow off.
+ * No controls, no navigation, black text, each link's address printed after its text.
+ * The system colours stand for black on white here, because the scheme is light.
  */
 @media print {
   @page {
@@ -297,7 +499,10 @@ a:hover {
   }
 
   html {
+    background: none;
+    color: CanvasText;
     font-size: 10.5pt;
+    line-height: 1.25;
   }
 
   /* The OS view locks scrolling. Printing needs the whole page. */
@@ -305,16 +510,19 @@ a:hover {
     overflow: visible;
   }
 
-  #os-root,
-  .skip-link,
-  .plain-nav,
-  .view-button,
-  button {
-    display: none !important;
-  }
-
+  /* Printing from the desktop view still prints this page, not the desk. */
   #plain-root {
     display: block !important;
+  }
+
+  /* The contact section repeats the top row, which prints the address and both links. */
+  #os-root,
+  #contact,
+  .skip-link,
+  .plain-nav,
+  .plain-footer,
+  button {
+    display: none !important;
   }
 
   .plain {
@@ -322,24 +530,180 @@ a:hover {
     padding: 0;
   }
 
-  a {
+  /* Tighter defaults. :where() keeps these as easy to override as the screen defaults. */
+  :where(.plain) :is(p, ul, dl, table) {
+    margin-top: var(--space-2);
+  }
+
+  :where(.plain) :is(p, dd) {
+    max-width: none;
+  }
+
+  :where(.plain) h1 {
+    font-size: var(--text-xl);
+  }
+
+  :where(.plain) h2 {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    font-size: var(--text-lg);
+  }
+
+  :where(.plain) h3 {
+    margin-top: var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  :where(.plain) h4 {
+    margin-top: var(--space-2);
+  }
+
+  .lede {
+    font-size: var(--text-md);
+  }
+
+  /* Links print as text. A web link is followed by its address. */
+  .plain a,
+  .plain-button {
+    min-height: 0;
+    padding: 0;
+    background: none;
     color: inherit;
+    border: 0;
+    font-weight: inherit;
+    text-decoration: none;
   }
 
-  .plain a[href^='http']::after {
+  .project a {
+    display: inline;
+  }
+
+  .plain a[href^='http']:not(.url)::after {
     content: ' (' attr(href) ')';
-    font-size: 0.85em;
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
 
-  .card,
+  .results {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
   .results li,
+  .project {
+    margin: 0;
+    padding: var(--space-2);
+    background: none;
+  }
+
+  .results__figure {
+    color: inherit;
+    font-size: var(--text-lg);
+  }
+
+  .top__row,
+  .bio {
+    margin-top: var(--space-3);
+  }
+
+  .plain :is(th, td) {
+    padding-top: calc(var(--space-1) / 2);
+    padding-bottom: calc(var(--space-1) / 2);
+  }
+
+  /* Column shares, so no column is squeezed into a tall stack. */
+  .plain tbody th {
+    width: 22%;
+  }
+
+  .plain :is(th, td):last-child {
+    width: 40%;
+  }
+
+  .record div {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    margin-top: var(--space-1);
+  }
+
+  /* The featured projects sit three across on paper, so the sheet stays short. */
+  .featured {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .project .record div {
+    display: block;
+  }
+
+  /* Each of the other projects runs on as one short paragraph: name, line, result, link. */
+  .more-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-3);
+  }
+
+  .more-projects .project {
+    padding: 0;
+    border: 0;
+  }
+
+  .more-projects :is(h3, p) {
+    display: inline;
+  }
+
+  .more-projects h3::after {
+    content: '.';
+  }
+
+  .more-projects p::before {
+    content: ' ';
+  }
+
+  /* Interests and communities each run on from their heading, on one line. */
+  .run-in,
+  .run-in + .inline-list {
+    display: inline;
+  }
+
+  .run-in::before {
+    content: '';
+    display: block;
+    margin-top: var(--space-2);
+  }
+
+  .run-in::after {
+    content: ': ';
+  }
+
+  /* The two schools sit side by side. */
+  .schools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-4);
+  }
+
+  /* Keep rows and entries whole, and keep a heading with what follows it. */
+  .results li,
+  .project,
+  .record div,
+  .school,
   tr {
     break-inside: avoid;
   }
 
   h2,
-  h3 {
+  h3,
+  h4,
+  caption {
     break-after: avoid;
+  }
+
+  p,
+  li,
+  dd {
+    orphans: 3;
+    widows: 3;
   }
 }

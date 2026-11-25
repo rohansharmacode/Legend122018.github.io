@@ -1,88 +1,566 @@
-/* Stub shell styles. The shell coder replaces this file. */
+/*
+ * Shell styles: the desk frame, the bars, the watchlist rail and the window chrome.
+ * Colour, type, space and motion come from tokens.css. Nothing is hard-coded.
+ *
+ * Fixed sizes from the design spec. layout.ts repeats them to guess the workspace size.
+ *   status bar 36px, command line 40px, key bar 32px
+ *   rail: none under 960px, 176px under 1280px, 296px from 1280px
+ */
 
 .os-shell {
+  --os-rail: 176px;
   position: fixed;
   inset: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--os-rail) minmax(0, 1fr);
+  grid-template-rows: 36px minmax(0, 1fr) 72px;
+  grid-template-areas:
+    'bar bar'
+    'rail desk'
+    'foot foot';
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
+  line-height: 1.4;
 }
 
+@media (min-width: 1280px) {
+  .os-shell {
+    --os-rail: 296px;
+  }
+}
+
+@media (max-width: 959px) {
+  .os-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'bar'
+      'desk'
+      'foot';
+  }
+
+  .os-rail {
+    display: none;
+  }
+}
+
+.os-icon {
+  flex: none;
+}
+
+/* Mnemonic chip: on windows, on the key bar and in the shortcut list. */
+.os-chip {
+  padding: 0 var(--space-1);
+  color: var(--accent-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* Status bar */
+
 .os-bar {
+  grid-area: bar;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  overflow: hidden;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.os-bar > * {
+  flex: none;
+}
+
+.os-bar .btn {
+  padding: 0 6px;
+}
+
+@media (min-width: 1280px) {
+  .os-bar .btn {
+    padding: 0 var(--space-2);
+  }
 }
 
 .os-bar__name {
   margin: 0;
-  font-size: var(--text-md);
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.os-board {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/*
+ * One line high, and it wraps. A cell that does not fit drops to a second line
+ * that is clipped, so the board never shows half a cell.
+ */
+.os-board__cells {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  line-height: 24px;
+}
+
+.os-board__cell {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+/* Two cells on a narrow desk, four on a wide one. */
+.os-board__cell:nth-child(n + 3) {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .os-board__cell:nth-child(n + 3) {
+    display: inline-flex;
+  }
+}
+
+.os-board__label {
+  color: var(--muted);
+}
+
+.os-board__figure {
+  color: var(--accent);
   font-family: var(--font-display);
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 
-.os-bar__apps {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+.os-bar__clock {
+  margin: 0;
+  color: var(--muted);
 }
 
+.os-bar__clock abbr {
+  text-decoration: none;
+}
+
+.os-bar__clock time {
+  color: var(--text);
+}
+
+.os-bar__group {
+  display: flex;
+}
+
+.os-bar__group .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.os-bar__group .btn:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* Workspace */
+
 .os-desk {
+  grid-area: desk;
   position: relative;
-  flex: 1;
+  /* Window stacking numbers stay inside the workspace. */
+  isolation: isolate;
   overflow: hidden;
 }
+
+.os-desk__empty {
+  margin: var(--space-6);
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+/* Watchlist rail */
+
+.os-rail {
+  grid-area: rail;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.os-watch tbody tr {
+  cursor: pointer;
+}
+
+.os-watch th,
+.os-watch td {
+  padding: 0 var(--space-1);
+  vertical-align: middle;
+}
+
+.os-watch td {
+  color: var(--muted);
+}
+
+.os-watch td:last-child {
+  white-space: nowrap;
+}
+
+/* The narrow rail shows the symbol and the figure only. */
+.os-watch__name {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .os-watch th.os-watch__name,
+  .os-watch td.os-watch__name {
+    display: table-cell;
+  }
+}
+
+.os-watch__sym {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.os-watch__sym:hover {
+  text-decoration: underline;
+}
+
+/* Command line and key bar */
+
+.os-foot {
+  grid-area: foot;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.os-cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-2);
+}
+
+.os-cmd__prompt {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.os-cmd__input {
+  flex: 0 1 32rem;
+  min-width: 8rem;
+}
+
+.os-cmd__reply {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.os-keys {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 31px;
+  padding: 0 var(--space-2);
+  overflow-x: auto;
+  border-top: 1px solid var(--surface-2);
+  scrollbar-width: none;
+}
+
+.os-key {
+  position: relative;
+  flex: none;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  background: none;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.os-key:hover {
+  background: var(--surface-2);
+}
+
+/* A narrow desk shows the mnemonics alone. The names stay for screen readers. */
+@media (max-width: 1279px) {
+  .os-key__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.os-key:focus-visible,
+.os-watch__sym:focus-visible,
+.os-cmd :focus-visible,
+.os-bar :focus-visible {
+  /* These sit inside bars that clip, so the ring is drawn inside the control. */
+  outline-offset: -2px;
+}
+
+/* Window chrome */
 
 .os-window {
   position: absolute;
   display: flex;
   flex-direction: column;
-  max-width: calc(100% - var(--space-4));
-  max-height: calc(100% - var(--space-4));
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
 
+.os-window[data-focused='true'] {
+  border-color: var(--accent);
+}
+
 .os-window:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .os-window__bar {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-2);
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
 .os-window__title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.os-window__actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.os-window__actions .btn {
+  height: 28px;
+}
+
+.os-window__hint {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 
 .os-window__body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: var(--space-4);
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
 }
 
-.app-stub h2 {
-  margin-top: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
+.os-window__note {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.os-window__grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  color: var(--border-strong);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.os-window__grip:hover {
+  color: var(--text);
+}
+
+.os-window__grip[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.os-window__grip:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Shortcut list */
+
+.os-help {
+  position: absolute;
+  top: 44px;
+  right: var(--space-2);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(36rem, calc(100% - 2 * var(--space-2)));
+  max-height: calc(100% - 124px);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.os-help:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.os-help__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+
+.os-help__body {
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+}
+
+.os-help__body p {
+  margin: 0 0 var(--space-3);
+}
+
+.os-help__body .table {
+  margin-bottom: var(--space-4);
+}
+
+.os-help__note {
+  color: var(--muted);
+}
+
+.os-help__heading {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.os-help__words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  font-family: var(--font-mono);
+  list-style: none;
+}
+
+/* Motion. None is the base state. These rules apply only when the visitor allows it. */
+@media (prefers-reduced-motion: no-preference) {
+  .os-window--new {
+    animation: os-window-in var(--dur) var(--ease-out);
+  }
+
+  .os-key {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+
+  /* The item that steps on to the board fades in. It is the last cell on show. */
+  @media (max-width: 1279px) {
+    .os-board__cell--step:nth-child(2) {
+      animation: os-cell-in var(--dur) var(--ease-out);
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .os-board__cell--step:nth-child(4) {
+      animation: os-cell-in var(--dur) var(--ease-out);
+    }
+  }
+}
+
+@keyframes os-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes os-cell-in {
+  from {
+    opacity: 0;
+  }
 }

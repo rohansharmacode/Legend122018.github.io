@@ -1,0 +1,84 @@
+/* Tape. Tokens only. The table uses the shared .table primitive. */
+
+.results-app {
+  display: grid;
+  gap: var(--space-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.results-app ul,
+.results-app h3 {
+  margin: 0;
+}
+
+.results-date {
+  white-space: nowrap;
+}
+
+.results-row {
+  cursor: pointer;
+}
+
+.results-row--open {
+  background: var(--surface-2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* The toggle looks like the event name. It is a real button, 24px tall or more. */
+.results-toggle {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.results-toggle__mark {
+  display: inline-block;
+  width: 2ch;
+  color: var(--muted);
+}
+
+.results-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.results-detail td {
+  padding-left: var(--space-4);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+.results-heading {
+  padding-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.results-record {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  list-style: none;
+}
+
+.results-record__title {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}

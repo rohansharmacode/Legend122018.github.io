@@ -1,0 +1,297 @@
+/*
+ * One window: the frame, its buttons, and the app inside.
+ * The frame is a dialog that is not modal. Tab leaves it like any other part of the page.
+ * Every pointer action here also has a button and a key.
+ */
+import {
+  Component,
+  Suspense,
+  lazy,
+  useRef,
+  useState,
+  type Dispatch,
+  type LazyExoticComponent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { getApp } from '../registry';
+import type { AppComponent, AppId, OsApi } from '../types';
+import { AppIcon, CloseIcon, GripIcon, MaximiseIcon, MoveIcon, SnapIcon } from './icons';
+import { MOVE_HINT, RESIZE_HINT, type Mode } from './keymap';
+import type { Rect, Win, WmAction } from './wm';
+
+const lazyApps = new Map<AppId, LazyExoticComponent<AppComponent>>();
+
+function lazyApp(id: AppId): LazyExoticComponent<AppComponent> {
+  let component = lazyApps.get(id);
+  if (!component) {
+    component = lazy(getApp(id).load);
+    lazyApps.set(id, component);
+  }
+  return component;
+}
+
+interface BoundaryProps {
+  appId: AppId;
+  children: ReactNode;
+}
+
+/** Keeps a broken app inside its own window. The rest of the desk carries on. */
+class AppBoundary extends Component<BoundaryProps, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(): void {
+    // Forget the failed import, so closing and opening the window tries again.
+    lazyApps.delete(this.props.appId);
+  }
+
+  override render(): ReactNode {
+    if (this.state.failed) {
+      return (
+        <p className="os-window__note" role="alert">
+          This app failed to load. Close the window and open it again, or use the plain view.
+        </p>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+/** DOM id of a window frame. */
+export function windowDomId(id: string): string {
+  return `window-${id}`;
+}
+
+export interface WindowProps {
+  win: Win;
+  /** Where to draw the window. */
+  rect: Rect;
+  focused: boolean;
+  /** The keyboard mode this window is in, if any. */
+  mode: Mode | null;
+  /** False for windows that are on screen at load, so nothing fades in over the content. */
+  animate: boolean;
+  os: OsApi;
+  dispatch: Dispatch<WmAction>;
+  onClose: (id: string) => void;
+  onMode: (mode: Mode, id: string) => void;
+}
+
+interface Drag {
+  pointerX: number;
+  pointerY: number;
+  /** Start position for a move, or start size for a resize. */
+  a: number;
+  b: number;
+  moved: boolean;
+}
+
+/** A pointer must travel this far before a press counts as a drag. */
+const DRAG_START = 3;
+
+export function Window({ win, rect, focused, mode, animate, os, dispatch, onClose, onMode }: WindowProps) {
+  const app = getApp(win.appId);
+  const App = lazyApp(win.appId);
+  const titleId = `${windowDomId(win.id)}-title`;
+  const hintId = `${windowDomId(win.id)}-hint`;
+  // Decide once, when the window appears, whether it may fade in.
+  const [fadeIn] = useState(animate);
+  const drag = useRef<Drag | null>(null);
+  const resizeDragged = useRef(false);
+
+  const startDrag = (event: ReactPointerEvent<HTMLElement>, a: number, b: number) => {
+    drag.current = { pointerX: event.clientX, pointerY: event.clientY, a, b, moved: false };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  /** Gives the new pair of values while a drag is under way. */
+  const dragged = (event: ReactPointerEvent<HTMLElement>): [number, number] | null => {
+    const current = drag.current;
+    if (!current) {
+      return null;
+    }
+    const dx = event.clientX - current.pointerX;
+    const dy = event.clientY - current.pointerY;
+    if (!current.moved && Math.abs(dx) + Math.abs(dy) < DRAG_START) {
+      return null;
+    }
+    current.moved = true;
+    return [current.a + dx, current.b + dy];
+  };
+
+  const endDrag = () => {
+    drag.current = null;
+  };
+
+  /** A snap button snaps, or restores when the window is already snapped that way. */
+  const toggled = (side: 'left' | 'right') => (win.snap === side ? 'none' : side);
+
+  const raise = () => {
+    if (!focused) {
+      dispatch({ type: 'focus', id: win.id });
+    }
+  };
+
+  // A new set of arguments starts the app afresh, so apps may read args once.
+  const argsKey = win.args ? JSON.stringify(win.args) : '';
+
+  return (
+    <section
+      id={windowDomId(win.id)}
+      className={fadeIn ? 'os-window os-window--new' : 'os-window'}
+      role="dialog"
+      aria-labelledby={titleId}
+      aria-describedby={mode ? hintId : undefined}
+      tabIndex={-1}
+      data-focused={focused}
+      data-snap={win.snap}
+      style={{
+        left: rect.x,
+        top: rect.y,
+        width: rect.width,
+        height: rect.height,
+        zIndex: win.z,
+      }}
+      onPointerDownCapture={raise}
+      onFocusCapture={raise}
+    >
+      <div
+        className="os-window__bar"
+        onPointerDown={(event) => {
+          const onButton = (event.target as Element).closest('button');
+          if (event.button === 0 && !onButton) {
+            startDrag(event, rect.x, rect.y);
+          }
+        }}
+        onPointerMove={(event) => {
+          const next = dragged(event);
+          if (next) {
+            dispatch({ type: 'move', id: win.id, x: next[0], y: next[1] });
+          }
+        }}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onDoubleClick={(event) => {
+          if (!(event.target as Element).closest('button')) {
+            dispatch({ type: 'toggleMax', id: win.id });
+          }
+        }}
+      >
+        <AppIcon id={win.appId} />
+        <h2 id={titleId} className="os-window__title">
+          {win.title}
+        </h2>
+        <span className="os-chip">{app.mnemonic}</span>
+        <span className="os-window__actions">
+          <button
+            type="button"
+            className="btn btn--icon"
+            data-mode="move"
+            aria-label="Move window"
+            title="Move window"
+            aria-pressed={mode === 'move'}
+            onClick={() => onMode('move', win.id)}
+          >
+            <MoveIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Snap left"
+            title="Snap left"
+            // Pressed again, a snap button puts the window back. So restore has a button too.
+            aria-pressed={win.snap === 'left'}
+            onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('left') })}
+          >
+            <SnapIcon side="left" />
+          </button>
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Snap right"
+            title="Snap right"
+            aria-pressed={win.snap === 'right'}
+            onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('right') })}
+          >
+            <SnapIcon side="right" />
+          </button>
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label={win.snap === 'max' ? 'Restore' : 'Maximise'}
+            title={win.snap === 'max' ? 'Restore' : 'Maximise'}
+            onClick={() => dispatch({ type: 'toggleMax', id: win.id })}
+          >
+            <MaximiseIcon restored={win.snap !== 'max'} />
+          </button>
+          <button
+            type="button"
+            className="btn btn--icon"
+            aria-label="Close"
+            title="Close"
+            onClick={() => onClose(win.id)}
+          >
+            <CloseIcon />
+          </button>
+        </span>
+      </div>
+
+      {mode ? (
+        <p id={hintId} className="os-window__hint">
+          {mode === 'move' ? MOVE_HINT : RESIZE_HINT}
+        </p>
+      ) : null}
+
+      <div className="os-window__body focus-inset">
+        <AppBoundary key={argsKey} appId={win.appId}>
+          <Suspense fallback={<p className="os-window__note">Loading.</p>}>
+            <App windowId={win.id} os={os} {...(win.args ? { args: win.args } : {})} />
+          </Suspense>
+        </AppBoundary>
+      </div>
+
+      <button
+        type="button"
+        className="os-window__grip"
+        data-mode="resize"
+        aria-label="Resize window"
+        title="Resize window"
+        aria-pressed={mode === 'resize'}
+        onPointerDown={(event) => {
+          if (event.button === 0) {
+            resizeDragged.current = false;
+            startDrag(event, rect.width, rect.height);
+          }
+        }}
+        onPointerMove={(event) => {
+          const next = dragged(event);
+          if (next) {
+            resizeDragged.current = true;
+            dispatch({ type: 'resize', id: win.id, width: next[0], height: next[1] });
+          }
+        }}
+        onPointerUp={endDrag}
+        onPointerCancel={() => {
+          endDrag();
+          // No click follows a cancelled drag, so forget it here.
+          resizeDragged.current = false;
+        }}
+        onClick={(event) => {
+          // A drag ends with a click from the pointer. That click does not start resize mode.
+          // A click from the keyboard (detail 0) always does, whatever the last drag left behind.
+          const endsDrag = resizeDragged.current && event.detail > 0;
+          resizeDragged.current = false;
+          if (!endsDrag) {
+            onMode('resize', win.id);
+          }
+        }}
+      >
+        <GripIcon />
+      </button>
+    </section>
+  );
+}

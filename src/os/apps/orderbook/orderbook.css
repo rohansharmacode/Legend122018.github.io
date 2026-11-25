@@ -1,0 +1,358 @@
+/*
+ * Market Maker window. DOM only, no canvas.
+ * Colour, type and space come from tokens.css. The shell pads the window body.
+ * Up and down never rely on colour: the markup adds arrows, signs and the letters B and A.
+ * The only motion is the fat-finger flash, and only when the visitor allows motion.
+ */
+
+.orderbook {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-3);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.orderbook p,
+.orderbook ul,
+.orderbook ol,
+.orderbook dl,
+.orderbook dd {
+  margin: 0;
+}
+
+.orderbook__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The honesty label. It sits right under the title in every state. */
+.orderbook__label {
+  justify-self: start;
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+}
+
+/* Poster */
+
+.orderbook__poster {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.orderbook__facts {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.orderbook__status {
+  min-height: 1.5em;
+  color: var(--muted);
+}
+
+/* Panel */
+
+.orderbook__panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.orderbook__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 2px solid var(--down);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.orderbook__banner p {
+  flex: 1 1 16rem;
+}
+
+.orderbook__main {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@container (min-width: 620px) {
+  .orderbook__main {
+    grid-template-columns: minmax(17rem, 1fr) minmax(17rem, 1fr);
+  }
+
+  .orderbook__feeds {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Depth ladder */
+
+.orderbook__ladder {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.orderbook__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderbook__table caption {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: left;
+  caption-side: bottom;
+}
+
+.orderbook__table thead th {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orderbook__table thead th:first-child {
+  text-align: right;
+}
+
+.orderbook__table thead th:last-child {
+  text-align: left;
+}
+
+.orderbook__cell,
+.orderbook__price {
+  height: 1.5rem;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+
+.orderbook__price {
+  width: 6.5rem;
+  font-weight: 400;
+  text-align: center;
+}
+
+.orderbook__mid {
+  color: var(--muted);
+}
+
+.orderbook__row--mid > * {
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+}
+
+/* Size bars grow away from the price column. The width comes from the markup. */
+.orderbook__cell--bid {
+  text-align: right;
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--up) 25%, transparent) var(--orderbook-bar, 0%),
+    transparent var(--orderbook-bar, 0%)
+  );
+}
+
+.orderbook__cell--ask {
+  text-align: left;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--down) 25%, transparent) var(--orderbook-bar, 0%),
+    transparent var(--orderbook-bar, 0%)
+  );
+}
+
+.orderbook__cell > span + span {
+  margin-left: var(--space-2);
+}
+
+/* The agent's own quotes: boxed and tagged MM, so the colour is never the only cue. */
+.orderbook__mm {
+  padding: 0 var(--space-1);
+  background: var(--bg);
+  border: 1px solid var(--accent-2);
+  border-radius: var(--radius);
+  color: var(--accent-2);
+  font-weight: 700;
+}
+
+/* Readouts */
+
+.orderbook__side {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.orderbook__readouts {
+  display: grid;
+  gap: var(--space-1);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderbook__readouts > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-2);
+}
+
+.orderbook__readouts dt {
+  color: var(--muted);
+}
+
+.orderbook__up {
+  color: var(--up);
+}
+
+.orderbook__down {
+  color: var(--down);
+}
+
+.orderbook__note,
+.orderbook__empty {
+  color: var(--muted);
+}
+
+/* Controls */
+
+.orderbook__controls {
+  display: grid;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+}
+
+.orderbook__line,
+.orderbook__choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.orderbook__choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.orderbook__choice legend {
+  float: left;
+  margin-right: var(--space-3);
+  padding: 0;
+}
+
+.orderbook__choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.orderbook__choice input,
+.orderbook__range {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+}
+
+.orderbook__range {
+  flex: 1 1 6rem;
+  max-width: 12rem;
+}
+
+.orderbook__value {
+  min-width: 2.5ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.orderbook__size {
+  width: 7rem;
+}
+
+/* Fill log and recent trades */
+
+.orderbook__feeds {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.orderbook__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orderbook__log {
+  height: 9rem;
+  padding: var(--space-1) var(--space-2);
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderbook__log ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Footer: what the toy leaves out, then the real project's facts and links. */
+
+.orderbook__foot {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.orderbook__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Fat finger: the ladder rows flash once when the kill switch trips. */
+@media (prefers-reduced-motion: no-preference) {
+  .orderbook__ladder--flash .orderbook__row > * {
+    animation: orderbook-flash 200ms step-end 1;
+  }
+}
+
+@keyframes orderbook-flash {
+  from {
+    background: var(--down);
+    color: var(--on-accent);
+  }
+}

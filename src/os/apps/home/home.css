@@ -1,0 +1,105 @@
+/* Tear Sheet. Tokens only. Prose is sans, labels and figures are mono or display. */
+
+.home-app {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.home-app h3,
+.home-app p,
+.home-app ul,
+.home-app dl,
+.home-app dd {
+  margin: 0;
+}
+
+.home-name {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.home-headline {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+.home-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.home-result {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Display face: capitals, numerals and a few signs only, 20px or larger. */
+.home-result__figure {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.home-result__text {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.home-bio {
+  max-width: 68ch;
+}
+
+.home-facts {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.home-facts > div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--space-3);
+}
+
+.home-facts dt,
+.home-label {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.home-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+/* The demo row carries a visible label, so no demo is mistaken for real output. */
+.home-demos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

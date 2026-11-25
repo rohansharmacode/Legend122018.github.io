@@ -1,0 +1,101 @@
+/* Listing. Tokens only. Prose is sans, labels and figures are mono. */
+
+.viewer-app {
+  display: grid;
+  gap: var(--space-3);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.viewer-app p,
+.viewer-app ul,
+.viewer-app dl,
+.viewer-app dd,
+.viewer-app h3 {
+  margin: 0;
+}
+
+.viewer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.viewer-head__sym {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.viewer-panel {
+  padding: var(--space-2) 0;
+}
+
+.viewer-panel:focus-visible {
+  outline-offset: -2px;
+}
+
+.viewer-fields {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.viewer-fields > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-3);
+}
+
+.viewer-fields dt {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.viewer-fields dd {
+  max-width: 68ch;
+}
+
+.viewer-figures {
+  display: grid;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.viewer-figures li {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.viewer-link {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.viewer-note,
+.viewer-missing {
+  color: var(--muted);
+}
+
+.viewer-text {
+  max-width: 76ch;
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

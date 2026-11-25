@@ -10,6 +10,8 @@ import type { ViewMode } from './types';
 
 export interface MountOptions {
   setView: (view: ViewMode) => void;
+  /** Move keyboard focus to the top window once the desk is up. Off at page load. */
+  takeFocus?: boolean;
 }
 
 let reactRoot: Root | null = null;
@@ -22,7 +24,7 @@ export function mount(container: HTMLElement, options: MountOptions): void {
   reactRoot = createRoot(container);
   reactRoot.render(
     <StrictMode>
-      <Shell setView={options.setView} />
+      <Shell setView={options.setView} takeFocus={options.takeFocus === true} />
     </StrictMode>,
   );
 }

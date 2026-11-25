@@ -19,22 +19,25 @@ Node 22.12 or later and npm are needed. Dependencies are already listed in `pack
 | Unit tests | `npm test` | Vitest with jsdom. `npm run test:watch` re-runs on change. |
 | Build | `npm run build` | Writes the static site to `dist/`. |
 | Preview | `npm run preview` | Serves `dist/`. |
-| End-to-end tests | `npm run e2e` | Playwright builds `dist/`, serves it on port 4399 and runs `e2e/`. |
+| End-to-end tests | `npm run e2e` | Playwright builds `dist/`, serves it on port 4399 with `tools/serve-dist.mjs` and runs `e2e/`. |
 
-To run the end-to-end tests while someone else is running them in the same checkout, pick another port: set the environment variable `E2E_PORT` (for example `4411`). That run builds into `.e2e/dist-4411` and does not touch `dist/`. To run one file, add its path: `npm run e2e -- e2e/chess.spec.ts`.
+To run the end-to-end tests while someone else is running them in the same checkout, pick another port: set the environment variable `E2E_PORT` (for example `4411`). That run builds into `.e2e/dist-4411` and does not touch `dist/`. To run one file, add its path: `npm run e2e -- e2e/desk.spec.ts`. Set `QA_DIR` to a folder to collect the review screenshots there. Without it they go to `test-results/qa`.
 
 ## Folder map
 
 ```
 astro.config.mjs        Site address, static output, integrations
-tools/                  Build helpers (see "Styles")
+tools/                  Build helpers (see "Styles") and the static server for the tests
+scripts/og.mjs          Draws public/og.png. Run by hand
 public/                 Files copied as they are: CNAME, .nojekyll, favicon.svg, og.png
 e2e/                    Playwright tests
 src/
   content/site.ts       The one content model
-  layouts/Base.astro    Document head and base stylesheets
+  plain/Layout.astro    Document head and base stylesheets
+  plain/plain.ts        Pure helpers for the plain view
   pages/index.astro     The plain view
   pages/404.astro       Not-found page
+  pages/robots.txt.ts   Builds robots.txt
   styles/tokens.css     Design tokens (custom properties), two themes
   styles/plain.css      Plain view styles, with the print stylesheet
   styles/os.css         Shared OS primitives: .btn, .tabs, .table, .kbd, .field
@@ -47,6 +50,8 @@ src/
     main.tsx            Entry of the OS bundle: mounts the shell
     testing.tsx         Mock OsApi and a render helper for app tests
     shell/              Window manager, status bar, launcher, keyboard, deep links
+    shared/             Helpers used by more than one app
+    integration.test.ts Checks that the shell and the apps use the same names
     apps/<id>/          One folder per app
 ```
 
@@ -65,9 +70,9 @@ Rules:
 1. `src/pages/index.astro` renders all the content inside `<div id="plain-root">`. It also holds an empty, hidden `<div id="os-root">`.
 2. `src/os/boot.ts` runs on the page. It reads the `localStorage` key `view` (`"os"` or `"plain"`). With no stored choice, the OS view is the default only when `(min-width: 1024px) and (pointer: fine)` matches. The choice is made by the pure function `chooseView` in `src/os/view.ts`.
 3. In OS mode, boot sets `data-view="os"` on `<html>`, makes the plain content hidden and inert, and loads `src/os/main.tsx` with a dynamic import. `main.tsx` mounts the React shell into `#os-root`.
-4. The "Desktop view" button in the plain header and the "Plain view" button in the OS status bar switch views without a reload. The button in the plain header is hidden in the HTML and shown by boot, so it never appears when scripting is off.
+4. The "Desktop view" button in the plain header and the "Plain view" button in the OS status bar switch views without a reload. Alt+P does the same from either side. The button in the plain header is hidden in the HTML and shown by boot, so it never appears when scripting is off. `plain.css` also hides it under 960px wide and on a coarse pointer: the desk needs a wide screen and a mouse.
 
-A phone downloads only the page, one stylesheet and the boot script. It gets the OS bundle only if the visitor asks for the desktop view.
+A phone downloads only the page, one stylesheet and the boot script. The OS bundle is downloaded only when the OS view is shown.
 
 Ids that code relies on: `#plain-root`, `#os-root`, `#desktop-view`.
 
@@ -128,7 +133,7 @@ it('sets the window title', () => {
 });
 ```
 
-Unit test files sit next to the code and end in `.test.ts` or `.test.tsx`. End-to-end tests go in `e2e/` in a file named after your folder, for example `e2e/chess.spec.ts`.
+Unit test files sit next to the code and end in `.test.ts` or `.test.tsx`. End-to-end tests go in `e2e/`.
 
 ## One folder per coder
 
@@ -138,7 +143,7 @@ Several people work on this code at the same time. Each person owns one folder, 
 |---|---|
 | Shell | `src/os/shell/` |
 | One app | `src/os/apps/<id>/` |
-| Plain view | `src/pages/`, `src/layouts/`, `src/styles/plain.css` |
+| Plain view | `src/pages/`, `src/plain/`, `src/styles/plain.css` |
 | Design tokens and fonts | `src/styles/tokens.css`, `src/styles/os.css`, `public/fonts/` |
 | End-to-end test for an area | `e2e/<area>.spec.ts` |
 
@@ -151,9 +156,9 @@ Shared files are frozen. Do not edit them from an app or shell folder:
 
 If you need a change in a shared file, write down what you need and why, and hand it to whoever is integrating the work. Do not add dependencies. `chess.js` is installed for the chess app. `sharp` is installed for build scripts such as the Open Graph image.
 
-Do not import from another app's folder. If two apps need the same helper, ask for it to be placed in a shared file.
+Do not import from another app's folder. A helper that two apps need lives in `src/os/shared/`. An app may send a window or theme command to the shell with `sendShellCommand` from `src/os/shell/`.
 
-The shell in `src/os/shell/` and every file in `src/os/apps/` are stubs at this stage. They are marked as stubs at the top of the file. Their owners replace them.
+The registry holds the desk name and the mnemonic of each app (Tear Sheet `TS`, Console `CLI`, Cabinet `CAB`, Listing `LST`, Tape `TAPE`, Market Maker `MM`, Chess `CHESS`, Orbit `ORB`, Contact `MAIL`). The ids and folder names stay as listed above.
 
 ## Styles
 
@@ -166,7 +171,7 @@ Fixed names. The dark desk theme is on `:root`. The paper theme is on `[data-the
 - Space and shape: `--space-1` to `--space-6`, `--radius`, `--radius-lg`, `--shadow`
 - Motion: `--dur-fast`, `--dur`, `--ease-out`
 
-The values in `tokens.css` are placeholders until the design step replaces them. Do not hard-code colours or font names anywhere else. Fonts are self-hosted. The page makes no request to another host.
+Do not hard-code colours or font names anywhere else. Fonts are self-hosted. The page makes no request to another host.
 
 How styles are loaded:
 
@@ -186,7 +191,7 @@ How styles are loaded:
 - Text and controls meet WCAG AA contrast. `--border` reaches 3:1 on `--bg`.
 - The plain view has one `h1`, landmarks, a skip link and tables with header cells.
 
-`e2e/smoke.spec.ts` runs an axe scan on the plain view. Add a scan for your own area in your own spec file.
+`e2e/plain.spec.ts` runs an axe scan on the plain view. `e2e/desk.spec.ts` scans the desk at load, in both themes, and with the Market Maker and Chess demos running.
 
 ## House style
 

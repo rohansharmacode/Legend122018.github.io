@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /*
  * End-to-end tests run against the real static build.
- * The web server step builds dist/ and serves it with "astro preview" on port 4399.
+ * The web server step builds dist/ and serves it with tools/serve-dist.mjs on port 4399.
  *
  * Two people can run the tests at the same time in one checkout:
  * set E2E_PORT to another port. That run then builds into .e2e/dist-<port>
@@ -31,7 +31,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx astro build --outDir ${outDir} && npx astro preview --outDir ${outDir} --port ${port} --host 127.0.0.1`,
+    command: `npx astro build --outDir ${outDir} && node tools/serve-dist.mjs ${outDir} ${port}`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 180_000,
