@@ -1,12 +1,12 @@
 /*
- * The status bar, left to right: brand, the ticker of results, its pause and next buttons,
- * a gap, Reset desk, the theme switch, the plain view, Contact, Help and a London clock.
+ * The status bar, left to right: brand, the ticker of results, its pause button and, while
+ * it is still, "Next result", a gap, Reset desk, Theme, Plain view, Contact, Help and a
+ * London clock (from 1280 pixels wide).
  */
 import { useEffect, useState, type RefObject } from 'react';
 import { headlineResults, tickerItems, type TickerItem } from '../../content/site';
 import { PixelIcon } from '../shared/PixelIcon';
 import { EMBLEM } from '../shared/pixelArt';
-import type { Theme } from './commands';
 
 /** Cells on the ticker. shell.css hides the second one on a narrow screen. */
 const CELLS = 2;
@@ -66,7 +66,8 @@ const ITEMS = tickerOnly();
 /**
  * The ticker. Without motion it is a still row with a "Next result" button.
  * With motion allowed it steps on one item every four seconds and can be paused.
- * "Next result" is always there, so nothing in the bar moves when the ticker is paused.
+ * "Next result" shows while the ticker is still. It comes after the pause button and
+ * before the flexible gap, so nothing else in the bar moves when it appears.
  * The moving row is hidden from screen readers. They get a plain list, read once.
  * Each cell carries its full sentence as a tooltip, for the short labels such as MAX DD.
  */
@@ -116,7 +117,7 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
           {paused ? 'Play ticker' : 'Pause ticker'}
         </button>
       ) : null}
-      {canStep ? (
+      {canStep && !running ? (
         <button type="button" className="btn" onClick={() => setOffset((value) => value + 1)}>
           Next result
         </button>
@@ -127,8 +128,10 @@ function Board({ reducedMotion }: { reducedMotion: boolean }) {
 
 export interface StatusBarProps {
   reducedMotion: boolean;
-  theme: Theme;
-  onTheme: (theme: Theme) => void;
+  /** True while the Theme panel is open. */
+  themeOpen: boolean;
+  themeButton: RefObject<HTMLButtonElement | null>;
+  onThemes: () => void;
   onReset: () => void;
   onPlain: () => void;
   onContact: () => void;
@@ -138,8 +141,18 @@ export interface StatusBarProps {
 }
 
 export function StatusBar(props: StatusBarProps) {
-  const { reducedMotion, theme, onTheme, onReset, onPlain, onContact, onHelp, helpOpen, helpButton } =
-    props;
+  const {
+    reducedMotion,
+    themeOpen,
+    themeButton,
+    onThemes,
+    onReset,
+    onPlain,
+    onContact,
+    onHelp,
+    helpOpen,
+    helpButton,
+  } = props;
   const now = useLondonClock();
 
   return (
@@ -153,27 +166,16 @@ export function StatusBar(props: StatusBarProps) {
       <button type="button" className="btn" onClick={onReset}>
         Reset desk
       </button>
-      <div className="os-bar__group" role="group" aria-labelledby="os-theme-label">
-        <span className="os-bar__label" id="os-theme-label">
-          Theme
-        </span>
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={theme === 'desk'}
-          onClick={() => onTheme('desk')}
-        >
-          Dark
-        </button>
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={theme === 'paper'}
-          onClick={() => onTheme('paper')}
-        >
-          Light
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn"
+        ref={themeButton}
+        aria-haspopup="dialog"
+        aria-expanded={themeOpen}
+        onClick={onThemes}
+      >
+        Theme
+      </button>
       <button type="button" className="btn" title="Every section on one page" onClick={onPlain}>
         Plain view
       </button>

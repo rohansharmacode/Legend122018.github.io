@@ -152,19 +152,22 @@ describe('shell words', () => {
     expect(runCommand('HELP', none).effect).toEqual({ type: 'help' });
   });
 
-  it('switches theme with the plain words and the old ones', () => {
-    for (const word of ['light', 'paper']) {
-      expect(runCommand(word, none)).toEqual({
-        message: 'Theme: light.',
-        effect: { type: 'theme', theme: 'paper' },
-      });
+  it('switches theme with the plain words, the old ones and "theme NAME"', () => {
+    const cases: [string[], string, string][] = [
+      [['light', 'paper', 'theme light', 'THEME Light'], 'Theme: Light.', 'paper'],
+      [['dark', 'desk', 'theme dark'], 'Theme: Dark.', 'desk'],
+      [['ledger', 'theme ledger'], 'Theme: Ledger.', 'ledger'],
+      [['contrast', 'high contrast', 'theme high contrast', 'theme contrast'], 'Theme: High contrast.', 'contrast'],
+    ];
+    for (const [words, message, theme] of cases) {
+      for (const word of words) {
+        expect(runCommand(word, none), word).toEqual({ message, effect: { type: 'theme', theme } });
+      }
     }
-    for (const word of ['dark', 'desk']) {
-      expect(runCommand(word, none)).toEqual({
-        message: 'Theme: dark.',
-        effect: { type: 'theme', theme: 'desk' },
-      });
-    }
+    expect(runCommand('theme', none)).toEqual({ message: 'Opened Theme.', effect: { type: 'themes' } });
+    expect(runCommand('theme purple', none)).toEqual({
+      message: 'No theme "purple". theme takes dark, light, ledger or contrast.',
+    });
   });
 
   it('answers unknown text, with a suggestion when one word is close', () => {
@@ -183,7 +186,7 @@ describe('window words', () => {
   const state = desk('contact', 'terminal', 'chess');
 
   it('says so when no window is open', () => {
-    for (const word of ['next', 'prev', 'close', 'snap left']) {
+    for (const word of ['next', 'prev', 'close', 'float', 'snap left']) {
       expect(runCommand(word, none)).toEqual({ message: 'No open windows.' });
     }
   });
@@ -199,18 +202,32 @@ describe('window words', () => {
     });
   });
 
-  it('closes and snaps the focused window', () => {
+  it('closes the focused window, and moves it first or last with snap left and snap right', () => {
     expect(runCommand('close', state)).toEqual({
       message: `Closed ${chess.title}.`,
       effect: { type: 'close', id: 'chess' },
     });
     expect(runCommand('snap left', state)).toEqual({
-      message: `Snapped ${chess.title} left.`,
-      effect: { type: 'snap', id: 'chess', snap: 'left' },
+      message: `Moved ${chess.title} to the first place.`,
+      effect: { type: 'place', id: 'chess', place: 'first' },
     });
-    expect(runCommand('snap right', state).effect).toMatchObject({ snap: 'right' });
-    expect(runCommand('snap full', state).effect).toMatchObject({ snap: 'max' });
-    expect(runCommand('snap restore', state).effect).toMatchObject({ snap: 'none' });
+    expect(runCommand('snap right', state)).toEqual({
+      message: `Moved ${chess.title} to the last place.`,
+      effect: { type: 'place', id: 'chess', place: 'last' },
+    });
+    expect(runCommand('snap full', state).effect).toMatchObject({ place: 'max' });
+    expect(runCommand('snap restore', state).effect).toMatchObject({ place: 'restore' });
+  });
+
+  it('floats the focused window, and says when it already floats', () => {
+    expect(runCommand('float', state)).toEqual({
+      message: `Floated ${chess.title}.`,
+      effect: { type: 'float', id: 'chess' },
+    });
+    const floating = wmReducer(state, { type: 'float', id: 'chess' });
+    expect(runCommand('float', floating)).toEqual({
+      message: `${chess.title} already floats. Type tile to put it back.`,
+    });
   });
 
   it('explains a bad side', () => {
@@ -253,6 +270,10 @@ describe('Menu entries', () => {
       'About this site',
       'Plain view',
       'Reset desk',
+      'Theme: Dark',
+      'Theme: Light',
+      'Theme: Ledger',
+      'Theme: High contrast',
       'Help',
     ]);
     for (const entry of entries) {
@@ -279,6 +300,9 @@ describe('Menu entries', () => {
     expect(names('TAPE')).toEqual(['Competitions']);
     expect(names('res')).toEqual(['Competitions', 'Plain view', 'Reset desk']);
     expect(names('zzz')).toEqual([]);
+    // Section 7, item 7: typing "led" leaves "Theme: Ledger".
+    expect(names('led')).toEqual(['Theme: Ledger']);
+    expect(names('theme')).toEqual(['Theme: Dark', 'Theme: Light', 'Theme: Ledger', 'Theme: High contrast']);
   });
 
   it('opens education, skills, the record folder and Experience from plain words', () => {

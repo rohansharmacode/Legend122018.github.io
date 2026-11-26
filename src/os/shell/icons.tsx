@@ -23,18 +23,41 @@ const MOVE: PixelArt = [
   '...cc...',
 ];
 
-const SNAP_LEFT: PixelArt = [
-  'cccccccc',
-  'cccc...c',
-  'cccc...c',
-  'cccc...c',
-  'cccc...c',
-  'cccc...c',
-  'cccc...c',
-  'cccccccc',
+/** Float window: a small frame lifted off a larger one. */
+const FLOAT: PixelArt = [
+  '...ccccc',
+  '...ccccc',
+  '...c...c',
+  'ccccc..c',
+  'c..cccc.',
+  'c.....c.',
+  'c.....c.',
+  'ccccccc.',
 ];
 
-const SNAP_RIGHT: PixelArt = SNAP_LEFT.map((row) => [...row].reverse().join(''));
+/** Tile window: four tiles. */
+const TILE: PixelArt = [
+  'ccc..ccc',
+  'ccc..ccc',
+  'ccc..ccc',
+  '........',
+  '........',
+  'ccc..ccc',
+  'ccc..ccc',
+  'ccc..ccc',
+];
+
+/** Move to first place: an arrow to the left edge. */
+const FIRST: PixelArt = [
+  'cc......',
+  'cc..c...',
+  'cc.cc...',
+  'cccccccc',
+  'cccccccc',
+  'cc.cc...',
+  'cc..c...',
+  'cc......',
+];
 
 const MAXIMISE: PixelArt = [
   'cccccccc',
@@ -91,8 +114,16 @@ export function MoveIcon() {
   return <Glyph art={MOVE} />;
 }
 
-export function SnapIcon({ side }: { side: 'left' | 'right' }) {
-  return <Glyph art={side === 'left' ? SNAP_LEFT : SNAP_RIGHT} />;
+export function FloatIcon() {
+  return <Glyph art={FLOAT} />;
+}
+
+export function TileIcon() {
+  return <Glyph art={TILE} />;
+}
+
+export function FirstIcon() {
+  return <Glyph art={FIRST} />;
 }
 
 export function MaximiseIcon({ restored }: { restored: boolean }) {

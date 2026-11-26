@@ -4,8 +4,8 @@
  * same table the Console reads.
  *
  * Any app can send the same text to the shell with sendShellCommand, for example the
- * Console for "next", "close", "snap left", "tile", "reset" or "light". The reply comes back
- * as a string.
+ * Console for "next", "close", "float", "tile", "snap left", "reset" or "ledger". The reply
+ * comes back as a string.
  */
 import { getApp } from '../registry';
 import { findNode } from '../shared/deskTree';
@@ -16,23 +16,28 @@ import {
   openedName,
   parseWords,
   unknownMessage,
+  unknownThemeMessage,
   wordsForApp,
   type DeskAction,
   type MenuTarget,
 } from '../shared/words';
 import type { AppArgs, AppId } from '../types';
 import { DOCK_APPS } from './dockOrder';
-import { topWindow, type Snap, type WmState } from './wm';
+import { THEMES, themeMessage, type Theme } from './themes';
+import { topWindow, type Place, type WmState } from './wm';
 
-export type Theme = 'desk' | 'paper';
+export type { Theme } from './themes';
 
 export type Effect =
   | { type: 'open'; appId: AppId; args?: AppArgs }
   | { type: 'focus'; id: string }
   | { type: 'close'; id: string }
-  | { type: 'snap'; id: string; snap: Snap }
+  | { type: 'place'; id: string; place: Place }
+  | { type: 'float'; id: string }
   | { type: 'tile' }
   | { type: 'theme'; theme: Theme }
+  /** Open the Theme panel. */
+  | { type: 'themes' }
   | { type: 'plain' }
   | { type: 'help' }
   | { type: 'reset' }
@@ -49,11 +54,12 @@ export const READER_APP: AppId = 'viewer';
 /** Said when the desk is reset, by any route. */
 export const RESET_MESSAGE = 'Desk reset. The Summary is open.';
 
-const SNAP_WORDS: Record<string, Snap> = {
-  left: 'left',
-  right: 'right',
+/** "snap left" and "snap right" move a tile first or last. */
+const SNAP_WORDS: Record<string, Place> = {
+  left: 'first',
+  right: 'last',
   full: 'max',
-  restore: 'none',
+  restore: 'restore',
 };
 
 function openProject(code: string): CommandResult {
@@ -106,6 +112,8 @@ export function runCommand(input: string, state: WmState, from?: string): Comman
       return snapCommand(parsed.side, state, from);
     case 'open':
       return { message: 'open needs a name. Example: open chess.' };
+    case 'theme':
+      return { message: unknownThemeMessage(parsed.name) };
     case 'unknown':
       return { message: unknownMessage(parsed) };
     case 'entry': {
@@ -136,8 +144,8 @@ function targetWindow(state: WmState, from: string | undefined) {
 }
 
 function snapCommand(side: string, state: WmState, from: string | undefined): CommandResult {
-  const snap = SNAP_SIDES.includes(side) ? SNAP_WORDS[side] : undefined;
-  if (!snap) {
+  const place = SNAP_SIDES.includes(side) ? SNAP_WORDS[side] : undefined;
+  if (!place) {
     return { message: 'snap takes left, right, full or restore.' };
   }
   const target = targetWindow(state, from);
@@ -145,14 +153,22 @@ function snapCommand(side: string, state: WmState, from: string | undefined): Co
     return { message: 'No open windows.' };
   }
   const name = target.title;
-  const said: Record<Snap, string> = {
-    left: `Snapped ${name} left.`,
-    right: `Snapped ${name} right.`,
+  const said: Record<Place, string> = {
+    first: `Moved ${name} to the first place.`,
+    last: `Moved ${name} to the last place.`,
     max: `Maximised ${name}.`,
-    none: `Restored ${name}.`,
+    restore: `Restored ${name}.`,
   };
-  return { message: said[snap], effect: { type: 'snap', id: target.id, snap } };
+  return { message: said[place], effect: { type: 'place', id: target.id, place } };
 }
+
+/** The theme each theme word picks. */
+const THEME_ACTIONS: Partial<Record<DeskAction, Theme>> = {
+  dark: 'desk',
+  light: 'paper',
+  ledger: 'ledger',
+  contrast: 'contrast',
+};
 
 function deskAction(action: DeskAction, state: WmState, from: string | undefined): CommandResult {
   switch (action) {
@@ -165,9 +181,24 @@ function deskAction(action: DeskAction, state: WmState, from: string | undefined
     case 'help':
       return { message: 'Opened Help.', effect: { type: 'help' } };
     case 'dark':
-      return { message: 'Theme: dark.', effect: { type: 'theme', theme: 'desk' } };
     case 'light':
-      return { message: 'Theme: light.', effect: { type: 'theme', theme: 'paper' } };
+    case 'ledger':
+    case 'contrast': {
+      const theme = THEME_ACTIONS[action] ?? 'desk';
+      return { message: themeMessage(theme), effect: { type: 'theme', theme } };
+    }
+    case 'themes':
+      return { message: 'Opened Theme.', effect: { type: 'themes' } };
+    case 'float': {
+      const target = targetWindow(state, from);
+      if (!target) {
+        return { message: 'No open windows.' };
+      }
+      if (target.mode === 'floating' && !target.max) {
+        return { message: `${target.title} already floats. Type tile to put it back.` };
+      }
+      return { message: `Floated ${target.title}.`, effect: { type: 'float', id: target.id } };
+    }
     case 'next':
     case 'prev': {
       const count = state.windows.length;
@@ -218,9 +249,18 @@ function wordsFor(word: string): readonly string[] {
   return findWord(word)?.words ?? [word];
 }
 
+/** The word that picks each theme from the Menu. */
+const THEME_WORDS: Record<Theme, string> = {
+  desk: 'theme dark',
+  paper: 'theme light',
+  ledger: 'theme ledger',
+  contrast: 'theme high contrast',
+};
+
 /**
  * The dock apps in dock order, then the sections that live inside other windows
- * (Projects, Education, Skills, About this site), then Plain view, Reset desk and Help.
+ * (Projects, Education, Skills, About this site), then Plain view, Reset desk,
+ * the four themes and Help.
  */
 export function menuEntries(): MenuEntry[] {
   const apps = DOCK_APPS.map((id): MenuEntry => {
@@ -248,6 +288,7 @@ export function menuEntries(): MenuEntry[] {
     plain('About this site', 'about this site'),
     plain('Plain view', 'plain'),
     plain('Reset desk', 'reset'),
+    ...THEMES.map((theme) => plain(`Theme: ${theme.label}`, THEME_WORDS[theme.id])),
     plain('Help', 'help'),
   ];
 }

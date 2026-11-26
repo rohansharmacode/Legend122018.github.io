@@ -15,8 +15,9 @@ export const HELP_TITLE = 'Help';
 /** "How this desk works", one point per line. */
 export const HOW_IT_WORKS: readonly string[] = [
   'The labelled dock at the bottom opens every section. The desktop icons use the same names.',
-  'Drag a window by its title bar. The buttons on the right snap it left or right, fill the screen or close it. A double-click on the title bar also fills the screen.',
+  'Two to four windows share the screen in even tiles. Drag a title bar to lift a window out; Tile window puts it back. The buttons on the right also fill the screen or close the window.',
   'Reset desk, in the top bar, closes every window and shows the Summary again. The desk keeps your windows until you close this tab.',
+  'Theme, in the top bar, picks one of four colour schemes: Dark, Light, Ledger or High contrast.',
   'Plain view, in the top bar, shows every section on one page that prints well.',
   'Menu, or Ctrl+K, takes a typed word such as experience or chess. The Console does the same and more. You need neither.',
 ];

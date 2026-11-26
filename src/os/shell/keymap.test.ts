@@ -41,6 +41,10 @@ describe('chords', () => {
     expect(keyAction(key('KeyR', alt), null)).toEqual({ type: 'mode', mode: 'resize' });
   });
 
+  it('floats or tiles the focused window with Alt+T', () => {
+    expect(keyAction(key('KeyT', alt), null)).toEqual({ type: 'float' });
+  });
+
   it('matches letters by position, so Option on a Mac still works', () => {
     // Option+W types another character on a Mac keyboard. The code stays KeyW.
     const typed = String.fromCharCode(0x2211);
@@ -65,12 +69,12 @@ describe('move mode', () => {
     expect(keyAction(key('ArrowDown'), 'move')).toEqual({ type: 'nudge', dx: 0, dy: STEP });
   });
 
-  it('snaps with Shift and an arrow', () => {
+  it('places the window with Shift and an arrow: first, last, maximise, restore', () => {
     const shift = { shiftKey: true };
-    expect(keyAction(key('ArrowLeft', shift), 'move')).toEqual({ type: 'snap', snap: 'left' });
-    expect(keyAction(key('ArrowRight', shift), 'move')).toEqual({ type: 'snap', snap: 'right' });
-    expect(keyAction(key('ArrowUp', shift), 'move')).toEqual({ type: 'snap', snap: 'max' });
-    expect(keyAction(key('ArrowDown', shift), 'move')).toEqual({ type: 'snap', snap: 'none' });
+    expect(keyAction(key('ArrowLeft', shift), 'move')).toEqual({ type: 'place', place: 'first' });
+    expect(keyAction(key('ArrowRight', shift), 'move')).toEqual({ type: 'place', place: 'last' });
+    expect(keyAction(key('ArrowUp', shift), 'move')).toEqual({ type: 'place', place: 'max' });
+    expect(keyAction(key('ArrowDown', shift), 'move')).toEqual({ type: 'place', place: 'restore' });
   });
 
   it('drops with Enter, cancels with Esc and lets Tab leave', () => {
@@ -98,7 +102,7 @@ describe('resize mode', () => {
 describe('shortcut list', () => {
   it('names every action in the keyboard map', () => {
     const actions = SHORTCUTS.map((shortcut) => shortcut.action).join(' | ');
-    for (const word of ['Menu', 'Next', 'Previous', 'Close', 'Move', 'Snap', 'Resize', 'plain']) {
+    for (const word of ['Menu', 'Next', 'Previous', 'Close', 'Float or tile', 'Move', 'Place', 'Resize', 'plain']) {
       expect(actions).toContain(word);
     }
   });

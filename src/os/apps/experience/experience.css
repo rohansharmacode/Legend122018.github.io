@@ -38,3 +38,22 @@
 .experience-dates {
   white-space: nowrap;
 }
+
+/*
+ * In a tile (about 650 pixels wide) the role and its summary take most of the width, and
+ * the dates may wrap. Each summary then runs to fewer lines, so all seven roles fit in a
+ * full-height tile at 1440x900 with no scrolling.
+ */
+.experience-app {
+  container-type: inline-size;
+}
+
+@container (max-width: 720px) {
+  .experience-table th[scope='row'] {
+    width: 56%;
+  }
+
+  .experience-dates {
+    white-space: normal;
+  }
+}

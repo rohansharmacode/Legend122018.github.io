@@ -17,7 +17,9 @@ describe('complete', () => {
   it('completes a word from the shared word list', () => {
     expect(tab('he')).toBe('help');
     expect(tab('ex')).toBe('experience');
-    expect(tab('fl')).toBe('flat');
+    expect(tab('fla')).toBe('flat');
+    expect(tab('flo')).toBe('float');
+    expect(tab('led')).toBe('ledger');
     expect(tab('HE')).toBe('help');
   });
 

@@ -134,8 +134,8 @@ describe('desk tree', () => {
 describe('file text', () => {
   it('builds the long bio from the content model, and lists the desk fonts', () => {
     const about = fileAt('about-this-site.txt').lines;
-    expect(about).toContain('  Pixelify Sans, for window titles');
-    expect(about).toContain('  Atkinson Hyperlegible Mono, for the interface and figures');
+    expect(about).toContain('  Pixelify Sans, for the brand and headings in windows');
+    expect(about).toContain('  Atkinson Hyperlegible Mono, for the interface, window titles and figures');
     expect(about).toContain('  Instrument Sans, for prose');
     expect(about.join('\n')).not.toContain('Doto');
     const longBio = fileAt('record/long-bio.txt').lines;

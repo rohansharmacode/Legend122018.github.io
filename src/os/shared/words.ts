@@ -25,6 +25,11 @@ export type DeskAction =
   | 'help'
   | 'dark'
   | 'light'
+  | 'ledger'
+  | 'contrast'
+  /** Open the Theme panel. */
+  | 'themes'
+  | 'float'
   | 'next'
   | 'prev'
   | 'close'
@@ -130,11 +135,18 @@ export const WORDS: readonly WordEntry[] = [
   { words: ['plain', 'print', 'cv', 'resume'], menu: desk('plain') },
   { words: ['reset', 'tidy'], menu: desk('reset') },
   { words: ['help', '?'], menu: desk('help'), print: 'help' },
-  { words: ['dark', 'desk'], menu: desk('dark') },
-  { words: ['light', 'paper'], menu: desk('light') },
+  { words: ['dark', 'desk', 'theme dark', 'teletext'], menu: desk('dark') },
+  { words: ['light', 'paper', 'theme light'], menu: desk('light') },
+  { words: ['ledger', 'theme ledger'], menu: desk('ledger') },
+  {
+    words: ['contrast', 'high contrast', 'theme contrast', 'theme high contrast', 'blackout'],
+    menu: desk('contrast'),
+  },
+  { words: ['theme', 'themes'], menu: desk('themes') },
   { words: ['next'], menu: desk('next') },
   { words: ['prev'], menu: desk('prev') },
   { words: ['close'], menu: desk('close') },
+  { words: ['float'], menu: desk('float') },
   { words: ['tile'], menu: desk('tile') },
   { words: ['clear', 'flat'], menu: { type: 'none' }, print: 'clear' },
   // Not in help. See apps/terminal/sprt.ts.
@@ -144,8 +156,16 @@ export const WORDS: readonly WordEntry[] = [
 /** Words that take an argument. */
 export const ARGUMENT_WORDS: readonly string[] = ['open', 'quote', 'read', 'cat', 'snap'];
 
-/** Sides that "snap" takes. */
+/** Sides that "snap" takes. Left and right move a tile first or last. */
 export const SNAP_SIDES: readonly string[] = ['left', 'right', 'full', 'restore'];
+
+/** The names "theme" takes, for replies. */
+export const THEME_NAMES = 'dark, light, ledger or contrast';
+
+/** The reply to "theme" with a name nobody knows. */
+export function unknownThemeMessage(name: string): string {
+  return `No theme "${name}". theme takes ${THEME_NAMES}.`;
+}
 
 /** Find the entry a word or phrase names. The match ignores case and extra spaces. */
 export function findWord(text: string): WordEntry | undefined {
@@ -180,6 +200,8 @@ export type Parsed =
   | { kind: 'quote'; code: string }
   | { kind: 'read'; path: string }
   | { kind: 'snap'; side: string }
+  /** "theme" and a name that is not a theme. */
+  | { kind: 'theme'; name: string }
   | { kind: 'unknown'; typed: string; suggestion?: string };
 
 /** Read one typed line. */
@@ -221,6 +243,9 @@ export function parseWords(input: string): Parsed {
   const entry = findWord(phrase);
   if (entry) {
     return { kind: 'entry', entry, open };
+  }
+  if (!open && head === 'theme' && tokens.length > 1) {
+    return { kind: 'theme', name: rest.toLowerCase() };
   }
   if (tokens.length === 1) {
     const instrument = findInstrument(phrase);

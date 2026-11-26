@@ -51,11 +51,12 @@
 /*
  * Desk-only tokens for the retro layer: the pixel face, the bar and dock sizes, the hard
  * shadow, the bevels and the wallpaper sky. They are set here and not in tokens.css, so
- * the plain page stays as it was. Desk values first, then the paper values.
+ * the plain page stays as it was. Desk values first, then the paper values, then the two
+ * desk-only themes, Ledger and Blackout (labelled "High contrast").
  */
 :where(#os-root) {
   --font-pixel: "Pixelify Sans Variable", "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
-  --bar-h: 36px;
+  --bar-h: 32px;
   --dock-h: 64px;
   --dock-tile: 60px;
   --title-h: 28px;
@@ -77,6 +78,67 @@
   --bevel-lo: #C5D0DE;
   --hatch: #C5D0DE;
   --tip-bg: #0F1730;
+}
+
+/* Ledger: navy ink on green ledger paper. */
+:where(#os-root) [data-theme="ledger"] {
+  color-scheme: light;
+  --bg: #E2F0E2;
+  --surface: #D5E8D4;
+  --surface-2: #C7DFC6;
+  --border: #5C7864;
+  --border-strong: #3A5443;
+  --text: #0C2236;
+  --muted: #3F5750;
+  --accent: #1C4FA8;
+  --accent-2: #0B6566;
+  --up: #11632B;
+  --down: #A8201A;
+  --focus: #9C1486;
+  --on-accent: #FFFFFF;
+  --shadow: 0 8px 22px rgb(12 34 54 / 0.16);
+  --shadow-hard: 4px 4px 0 rgb(12 34 54 / 0.30);
+  --bevel-hi: #FFFFFF;
+  --bevel-lo: #C7DFC6;
+  --hatch: #C7DFC6;
+  --tip-bg: #0C2236;
+}
+
+/* Blackout, labelled "High contrast": white on black, yellow frames. */
+:where(#os-root) [data-theme="contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #1F2633;
+  --border: #6B7180;
+  --border-strong: #C9CED8;
+  --text: #FFFFFF;
+  --muted: #D5DAE3;
+  --accent: #FFE14D;
+  --accent-2: #6FE3FF;
+  --up: #5CF08F;
+  --down: #FF8098;
+  --focus: #FF8CF5;
+  --on-accent: #000000;
+  --shadow: 0 10px 28px rgb(0 0 0 / 0.6);
+  --shadow-hard: 4px 4px 0 #6B7180;
+  --bevel-hi: #1F2633;
+  --bevel-lo: #000000;
+  --hatch: #1F2633;
+  --tip-bg: #000000;
+}
+
+/*
+ * The colour of a focused window frame. It is set on every theme element, so it reads that
+ * theme's own tokens. Dark and High contrast use the accent, Light and Ledger the text colour.
+ */
+:where(#os-root) [data-theme] {
+  --frame-focus: var(--accent);
+}
+
+:where(#os-root) [data-theme="paper"],
+:where(#os-root) [data-theme="ledger"] {
+  --frame-focus: var(--text);
 }
 
 @media (prefers-reduced-motion: no-preference) {

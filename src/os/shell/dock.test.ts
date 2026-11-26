@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getApp } from '../registry';
-import { ABOUT_PATH, findNode } from '../shared/deskTree';
+import { ABOUT_PATH, EDUCATION_PATH, SKILLS_PATH, findNode } from '../shared/deskTree';
 import { APP_IDS } from '../types';
 import { SHORTCUTS } from './DesktopIcons';
 import { dockLabel } from './Dock';
@@ -33,20 +33,30 @@ describe('desktop icons', () => {
       'Summary',
       'Competitions',
       'Experience',
+      'Education',
+      'Skills',
       'Contact',
       'About this site',
     ]);
   });
 
-  it('open the window the label names, and only About this site opens the Reader', () => {
-    for (const shortcut of SHORTCUTS.slice(0, 4)) {
-      expect(getApp(shortcut.appId).title).toBe(shortcut.name);
-      expect(shortcut.args).toBeUndefined();
+  it('open the window the label names; Education, Skills and About this site open the Reader', () => {
+    for (const index of [0, 1, 2, 5]) {
+      const shortcut = SHORTCUTS[index];
+      expect(shortcut && getApp(shortcut.appId).title).toBe(shortcut?.name);
+      expect(shortcut?.args).toBeUndefined();
     }
-    const about = SHORTCUTS[4];
-    expect(about?.appId).toBe('viewer');
-    expect(about?.args).toEqual({ path: ABOUT_PATH });
-    expect(findNode(ABOUT_PATH)?.kind).toBe('file');
+    const readers: [number, string][] = [
+      [3, EDUCATION_PATH],
+      [4, SKILLS_PATH],
+      [6, ABOUT_PATH],
+    ];
+    for (const [index, path] of readers) {
+      const shortcut = SHORTCUTS[index];
+      expect(shortcut?.appId).toBe('viewer');
+      expect(shortcut?.args).toEqual({ path });
+      expect(findNode(path)?.kind).toBe('file');
+    }
   });
 });
 

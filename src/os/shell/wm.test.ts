@@ -1,31 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { getApp } from '../registry';
-import type { AppId } from '../types';
+import type { AppId, Size } from '../types';
 import {
-  FLOAT_MIN_WIDTH,
-  ICONS_CLEAR,
+  GAP,
   MARGIN,
   STEP,
+  TAB_H,
+  TILE_LEFT,
   clampRect,
   displayRect,
   emptyState,
   findWindow,
+  fullRect,
+  layout,
   startRect,
+  tileRects,
   topWindow,
   wmReducer,
-  type Win,
   type WmAction,
   type WmState,
 } from './wm';
 
-const VIEWPORT = { width: 1200, height: 800 };
+/** The workspaces of section 4: a 32px bar and an 80px dock row taken off the page. */
+const W1440: Size = { width: 1440, height: 788 };
+const W1280: Size = { width: 1280, height: 688 };
+const W1024: Size = { width: 1024, height: 656 };
 
-function run(actions: WmAction[], start: WmState = emptyState(VIEWPORT)): WmState {
+function run(actions: WmAction[], start: WmState = emptyState(W1440)): WmState {
   return actions.reduce(wmReducer, start);
 }
 
-function open(...ids: AppId[]): WmState {
-  return run(ids.map((appId) => ({ type: 'open', appId })));
+function open(ids: AppId[], viewport: Size = W1440): WmState {
+  return run(
+    ids.map((appId) => ({ type: 'open', appId })),
+    emptyState(viewport),
+  );
 }
 
 function win(state: WmState, id: string) {
@@ -37,428 +46,514 @@ function win(state: WmState, id: string) {
 }
 
 function shown(state: WmState, id: string) {
-  return displayRect(win(state, id), state.viewport);
+  return displayRect(win(state, id), state);
 }
 
+function role(state: WmState, id: string) {
+  return layout(state).placed.get(id)?.role;
+}
+
+describe('tiles', () => {
+  it('gives the rectangles of section 4 at 1440x900', () => {
+    expect(tileRects(2, W1440)).toEqual([
+      { x: 118, y: 10, width: 651, height: 768 },
+      { x: 779, y: 10, width: 651, height: 768 },
+    ]);
+    expect(tileRects(3, W1440)).toEqual([
+      { x: 118, y: 10, width: 651, height: 768 },
+      { x: 779, y: 10, width: 651, height: 379 },
+      { x: 779, y: 399, width: 651, height: 379 },
+    ]);
+    expect(tileRects(4, W1440)).toEqual([
+      { x: 118, y: 10, width: 651, height: 379 },
+      { x: 779, y: 10, width: 651, height: 379 },
+      { x: 118, y: 399, width: 651, height: 379 },
+      { x: 779, y: 399, width: 651, height: 379 },
+    ]);
+  });
+
+  it('gives the rectangles of section 4 at 1280x800 and 1024x768', () => {
+    expect(tileRects(2, W1280).map((rect) => [rect.x, rect.width, rect.height])).toEqual([
+      [118, 571, 668],
+      [699, 571, 668],
+    ]);
+    expect(tileRects(3, W1280).slice(1).map((rect) => [rect.y, rect.height])).toEqual([
+      [10, 329],
+      [349, 329],
+    ]);
+    expect(tileRects(2, W1024).map((rect) => [rect.x, rect.width, rect.height])).toEqual([
+      [118, 443, 636],
+      [571, 443, 636],
+    ]);
+    expect(tileRects(4, W1024).map((rect) => [rect.x, rect.y, rect.width, rect.height])).toEqual([
+      [118, 10, 443, 313],
+      [571, 10, 443, 313],
+      [118, 333, 443, 313],
+      [571, 333, 443, 313],
+    ]);
+  });
+
+  it('keeps even gaps and gives a spare pixel to the right or lower tile', () => {
+    const odd = { width: 1441, height: 789 };
+    const [a, b, , d] = tileRects(4, odd);
+    expect(a?.width).toBe(651);
+    expect(b?.width).toBe(652);
+    expect(d?.height).toBe(380);
+    expect((b?.x ?? 0) - ((a?.x ?? 0) + (a?.width ?? 0))).toBe(GAP);
+    expect((b?.x ?? 0) + (b?.width ?? 0)).toBe(odd.width - MARGIN);
+  });
+
+  it('puts one window alone at its start rectangle, not in a tile', () => {
+    expect(startRect(W1440)).toEqual({ x: 220, y: 16, width: 1000, height: 756 });
+    expect(startRect(W1280)).toEqual({ x: 140, y: 16, width: 1000, height: 656 });
+    expect(startRect(W1024)).toEqual({ x: 124, y: 16, width: 884, height: 624 });
+    const state = run([{ type: 'reset' }]);
+    expect(role(state, 'home')).toBe('alone');
+    expect(shown(state, 'home')).toEqual(startRect(W1440));
+  });
+
+  it("puts another app alone at its default size, centred, 16 pixels down", () => {
+    const state = open(['contact']);
+    const { width, height } = getApp('contact').defaultSize;
+    expect(shown(state, 'contact')).toEqual({
+      x: Math.round((W1440.width - width) / 2),
+      y: 16,
+      width,
+      height,
+    });
+    // A tall default size is cut to the room above the dock.
+    const files = open(['files']);
+    expect(shown(files, 'files').height).toBe(W1440.height - 32);
+  });
+
+  it('tiles two to four windows in open order, and a new window goes last with the focus', () => {
+    const state = open(['home', 'chess', 'experience', 'results']);
+    expect(state.windows.map((item) => item.id)).toEqual(['home', 'chess', 'experience', 'results']);
+    expect(topWindow(state)?.id).toBe('results');
+    expect(['home', 'chess', 'experience', 'results'].map((id) => shown(state, id))).toEqual(
+      tileRects(4, W1440),
+    );
+    expect(['home', 'chess', 'experience', 'results'].map((id) => role(state, id))).toEqual([
+      'tile',
+      'tile',
+      'tile',
+      'tile',
+    ]);
+  });
+
+  it('gives nine windows four tiles, and six tabs on the last one', () => {
+    const ids: AppId[] = ['home', 'terminal', 'files', 'viewer', 'results', 'experience', 'orderbook', 'chess', 'orbit'];
+    const state = open(ids);
+    const { placed, tabs } = layout(state);
+    expect(tabs?.ids).toEqual(['viewer', 'results', 'experience', 'orderbook', 'chess', 'orbit']);
+    // The newest window is on top, so it is the tab on show.
+    expect(tabs?.shown).toBe('orbit');
+    const last = tileRects(4, W1440)[3];
+    expect(tabs?.rect).toEqual({ ...last, height: TAB_H });
+    expect(placed.get('orbit')).toMatchObject({
+      role: 'tab',
+      hidden: false,
+      rect: { x: 779, y: 399 + TAB_H, width: 651, height: 379 - TAB_H },
+    });
+    expect(placed.get('chess')).toMatchObject({ role: 'tab', hidden: true });
+    expect(new Set(ids.slice(0, 3).map((id) => placed.get(id)?.role))).toEqual(new Set(['tile']));
+
+    // Focusing a hidden tab shows it.
+    const focused = run([{ type: 'focus', id: 'chess' }], state);
+    expect(layout(focused).tabs?.shown).toBe('chess');
+    expect(layout(focused).placed.get('orbit')?.hidden).toBe(true);
+  });
+
+  it('lets tiles be smaller than the smallest size of the app', () => {
+    const state = open(['home', 'chess', 'orderbook', 'results'], W1024);
+    expect(shown(state, 'chess').height).toBeLessThan(getApp('chess').minSize.height);
+  });
+
+  it('fills the workspace with every window on a narrow desk', () => {
+    const narrow = { width: 848, height: 600 };
+    const state = open(['home', 'chess'], narrow);
+    expect(shown(state, 'home')).toEqual(fullRect(narrow));
+    expect(shown(state, 'chess')).toEqual(fullRect(narrow));
+    expect(role(state, 'chess')).toBe('full');
+  });
+
+  it('starts tiles 10 pixels clear of the icon column', () => {
+    expect(TILE_LEFT).toBe(118);
+    expect(MARGIN).toBe(10);
+  });
+});
+
 describe('open and close', () => {
-  it('opens a window at the default size with the registry title, on top', () => {
-    const state = open('contact');
+  it('opens a window with the registry title, on top', () => {
+    const state = open(['contact']);
     const contact = win(state, 'contact');
     expect(contact.title).toBe(getApp('contact').title);
-    expect(contact.rect).toMatchObject(getApp('contact').defaultSize);
-    expect(contact.snap).toBe('none');
+    expect(contact.mode).toBe('tiled');
+    expect(contact.max).toBe(false);
     expect(topWindow(state)?.id).toBe('contact');
   });
 
-  it('opens a new window centred, 16 pixels down, stepped by 24 for each open window', () => {
-    const state = open('contact', 'terminal');
-    const contact = getApp('contact').defaultSize;
-    const terminal = getApp('terminal').defaultSize;
-    expect(win(state, 'contact').rect).toMatchObject({
-      x: Math.round((VIEWPORT.width - contact.width) / 2),
-      y: 16,
-    });
-    expect(win(state, 'terminal').rect).toMatchObject({
-      x: Math.round((VIEWPORT.width - terminal.width) / 2) + 24,
-      y: 16 + 24,
-    });
+  it('brings a closed window back to the same place and mode, to the pixel', () => {
+    const before = open(['home', 'chess', 'experience', 'results']);
+    const rect = shown(before, 'home');
+    const closed = run([{ type: 'close', id: 'home' }], before);
+    // The others close up: three windows.
+    expect(shown(closed, 'chess')).toEqual(tileRects(3, W1440)[0]);
+    const again = run([{ type: 'open', appId: 'home' }], closed);
+    expect(again.windows.map((item) => item.id)).toEqual(['home', 'chess', 'experience', 'results']);
+    expect(shown(again, 'home')).toEqual(rect);
   });
 
-  it('opens a content window as tall as the room above the dock, and keeps its step', () => {
-    const state = open('contact', 'experience');
-    const experience = win(state, 'experience');
-    // 800 high, less 16 above and 16 below, less the 24 step.
-    expect(experience.rect.y).toBe(16 + 24);
-    expect(experience.rect.height).toBe(VIEWPORT.height - 2 * 16 - 24);
-    expect(shown(state, 'experience')).toEqual(experience.rect);
-    // A tall workspace keeps the size the registry asks for.
-    const tall = run([{ type: 'open', appId: 'experience' }], emptyState({ width: 1920, height: 964 }));
-    expect(win(tall, 'experience').rect.height).toBe(getApp('experience').defaultSize.height);
-  });
-
-  it('repeats the step after four windows', () => {
-    const state = open('contact', 'terminal', 'files', 'results', 'experience');
-    expect(win(state, 'experience').rect.y).toBe(16);
-    expect(win(state, 'results').rect.y).toBe(16 + 3 * 24);
-  });
-
-  it('never starts a window over the desktop icons on a wide desk', () => {
-    const wide = wmReducer(emptyState({ width: FLOAT_MIN_WIDTH, height: 700 }), {
-      type: 'open',
-      appId: 'orderbook',
-    });
-    expect(win(wide, 'orderbook').rect.x).toBeGreaterThanOrEqual(ICONS_CLEAR);
-    expect(ICONS_CLEAR).toBe(124);
-    const narrow = wmReducer(emptyState({ width: FLOAT_MIN_WIDTH - 1, height: 700 }), {
-      type: 'open',
-      appId: 'contact',
-    });
-    // A narrow desk centres the window with no floor.
-    expect(win(narrow, 'contact').rect.x).toBe(
-      Math.round((FLOAT_MIN_WIDTH - 1 - getApp('contact').defaultSize.width) / 2),
+  it('brings a floating window back floating, at its rectangle', () => {
+    const state = run(
+      [
+        { type: 'float', id: 'chess', rect: { x: 300, y: 100, width: 600, height: 500 } },
+        { type: 'close', id: 'chess' },
+        { type: 'open', appId: 'chess' },
+      ],
+      open(['home', 'chess']),
     );
-  });
-
-  it('brings a closed window back where it was, to the pixel, with its snap', () => {
-    let state = open('contact', 'chess');
-    state = wmReducer(state, { type: 'move', id: 'contact', x: 333, y: 111 });
-    state = wmReducer(state, { type: 'resize', id: 'contact', width: 500, height: 333 });
-    state = wmReducer(state, { type: 'snap', id: 'chess', snap: 'left' });
-    const before = { contact: win(state, 'contact').rect, chess: win(state, 'chess').rect };
-    state = wmReducer(state, { type: 'close', id: 'contact' });
-    state = wmReducer(state, { type: 'close', id: 'chess' });
-    state = wmReducer(state, { type: 'open', appId: 'terminal' });
-    state = wmReducer(state, { type: 'open', appId: 'contact' });
-    state = wmReducer(state, { type: 'open', appId: 'chess' });
-    expect(win(state, 'contact').rect).toEqual(before.contact);
-    expect(win(state, 'chess').rect).toEqual(before.chess);
-    expect(win(state, 'chess').snap).toBe('left');
+    expect(win(state, 'chess').mode).toBe('floating');
+    expect(shown(state, 'chess')).toEqual({ x: 300, y: 100, width: 600, height: 500 });
   });
 
   it('resets to the Summary alone at its start, and forgets every place', () => {
-    let state = open('contact', 'chess', 'terminal', 'files', 'results', 'orbit');
-    state = wmReducer(state, { type: 'close', id: 'contact' });
-    state = wmReducer(state, { type: 'reset' });
-    expect(state.windows.map((item) => item.id)).toEqual(['home']);
-    expect(win(state, 'home').rect).toEqual(startRect(VIEWPORT));
-    expect(state.remembered).toEqual({});
-    expect(startRect({ width: 1440, height: 784 })).toEqual({ x: 220, y: 16, width: 1000, height: 752 });
-    expect(startRect({ width: 1024, height: 652 })).toEqual({ x: 124, y: 16, width: 884, height: 620 });
+    const state = run(
+      [{ type: 'close', id: 'chess' }, { type: 'reset' }, { type: 'open', appId: 'chess' }],
+      open(['home', 'chess', 'experience']),
+    );
+    expect(state.windows.map((item) => item.id)).toEqual(['home', 'chess']);
+    const reset = run([{ type: 'reset' }], state);
+    expect(reset.windows.map((item) => item.id)).toEqual(['home']);
+    expect(shown(reset, 'home')).toEqual(startRect(W1440));
+    expect(reset.remembered).toEqual({});
   });
 
   it('keeps one window per app: opening again raises it and takes the new arguments', () => {
-    const state = run([
-      { type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } },
-      { type: 'open', appId: 'chess' },
-      { type: 'open', appId: 'viewer', args: { sym: 'MMSIM' } },
-    ]);
-    expect(state.windows.map((item) => item.id)).toEqual(['viewer', 'chess']);
-    expect(topWindow(state)?.id).toBe('viewer');
+    const state = run(
+      [
+        { type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } },
+        { type: 'open', appId: 'chess' },
+        { type: 'open', appId: 'viewer', args: { sym: 'MMSIM' } },
+      ],
+      emptyState(W1440),
+    );
+    expect(state.windows.filter((item) => item.appId === 'viewer')).toHaveLength(1);
     expect(win(state, 'viewer').args).toEqual({ sym: 'MMSIM' });
+    expect(topWindow(state)?.id).toBe('viewer');
   });
 
   it('keeps the old arguments when an app is opened again without any', () => {
-    const state = run([
-      { type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } },
-      { type: 'open', appId: 'viewer' },
-    ]);
+    const state = run(
+      [{ type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } }, { type: 'open', appId: 'viewer' }],
+      emptyState(W1440),
+    );
     expect(win(state, 'viewer').args).toEqual({ sym: 'ORBIT' });
   });
 
   it('closes a window and gives the focus to the next one down', () => {
-    const state = run([{ type: 'close', id: 'chess' }], open('contact', 'terminal', 'chess'));
-    expect(state.windows.map((item) => item.id)).toEqual(['contact', 'terminal']);
-    expect(topWindow(state)?.id).toBe('terminal');
+    const state = run([{ type: 'close', id: 'orbit' }], open(['chess', 'orbit']));
+    expect(topWindow(state)?.id).toBe('chess');
   });
 
   it('ignores a close for a window that is not open', () => {
-    const state = open('contact');
-    expect(wmReducer(state, { type: 'close', id: 'chess' })).toBe(state);
+    const state = open(['chess']);
+    expect(run([{ type: 'close', id: 'orbit' }], state)).toBe(state);
   });
 });
 
 describe('focus and stacking order', () => {
   it('raises the focused window above the others', () => {
-    const state = run([{ type: 'focus', id: 'contact' }], open('contact', 'terminal', 'chess'));
-    expect(topWindow(state)?.id).toBe('contact');
-    const order = [...state.windows].sort((a, b) => a.z - b.z).map((item) => item.id);
-    expect(order).toEqual(['terminal', 'chess', 'contact']);
-  });
-
-  it('does nothing when the window is already on top or is not open', () => {
-    const state = open('contact', 'terminal');
-    expect(wmReducer(state, { type: 'focus', id: 'terminal' })).toBe(state);
-    expect(wmReducer(state, { type: 'focus', id: 'chess' })).toBe(state);
-  });
-
-  it('cycles forward and back in the order the windows were opened', () => {
-    let state = open('contact', 'terminal', 'chess');
-    state = wmReducer(state, { type: 'cycle', dir: 1 });
-    expect(topWindow(state)?.id).toBe('contact');
-    state = wmReducer(state, { type: 'cycle', dir: 1 });
-    expect(topWindow(state)?.id).toBe('terminal');
-    state = wmReducer(state, { type: 'cycle', dir: -1 });
-    expect(topWindow(state)?.id).toBe('contact');
-    state = wmReducer(state, { type: 'cycle', dir: -1 });
+    const state = run([{ type: 'focus', id: 'chess' }], open(['chess', 'orbit']));
     expect(topWindow(state)?.id).toBe('chess');
   });
 
+  it('does nothing when the window is already on top or is not open', () => {
+    const state = open(['chess', 'orbit']);
+    expect(run([{ type: 'focus', id: 'orbit' }], state)).toBe(state);
+    expect(run([{ type: 'focus', id: 'files' }], state)).toBe(state);
+  });
+
+  it('cycles forward and back in the order the windows were opened', () => {
+    const state = open(['chess', 'orbit', 'files']);
+    expect(topWindow(run([{ type: 'cycle', dir: 1 }], state))?.id).toBe('chess');
+    expect(topWindow(run([{ type: 'cycle', dir: -1 }], state))?.id).toBe('orbit');
+  });
+
   it('leaves a single window or an empty desk alone when cycling', () => {
-    const one = open('contact');
-    expect(wmReducer(one, { type: 'cycle', dir: 1 })).toBe(one);
-    const none = emptyState(VIEWPORT);
-    expect(wmReducer(none, { type: 'cycle', dir: 1 })).toBe(none);
+    const one = open(['chess']);
+    expect(run([{ type: 'cycle', dir: 1 }], one)).toBe(one);
+    const none = emptyState(W1440);
+    expect(run([{ type: 'cycle', dir: 1 }], none)).toBe(none);
   });
 });
 
-describe('move', () => {
-  it('moves to a point and by a step', () => {
-    let state = run([{ type: 'move', id: 'contact', x: 200, y: 120 }], open('contact'));
-    expect(win(state, 'contact').rect).toMatchObject({ x: 200, y: 120 });
-    state = wmReducer(state, { type: 'moveBy', id: 'contact', dx: STEP, dy: -STEP });
-    expect(win(state, 'contact').rect).toMatchObject({ x: 200 + STEP, y: 120 - STEP });
+describe('float and tile', () => {
+  it('floats a dragged tile where it was dropped, and the others close up', () => {
+    const three = open(['home', 'chess', 'experience']);
+    const tile = shown(three, 'chess');
+    const state = run(
+      [{ type: 'float', id: 'chess', rect: { ...tile, x: tile.x - 100, y: tile.y + 40 } }],
+      three,
+    );
+    expect(win(state, 'chess').mode).toBe('floating');
+    expect(role(state, 'chess')).toBe('floating');
+    expect(shown(state, 'chess')).toEqual(
+      clampRect({ ...tile, x: tile.x - 100, y: tile.y + 40 }, getApp('chess').minSize, W1440),
+    );
+    // Two columns are left.
+    expect(shown(state, 'home')).toEqual(tileRects(2, W1440)[0]);
+    expect(shown(state, 'experience')).toEqual(tileRects(2, W1440)[1]);
   });
 
-  it('keeps the window inside the workspace', () => {
-    const size = getApp('contact').defaultSize;
-    let state = run([{ type: 'move', id: 'contact', x: -500, y: -500 }], open('contact'));
-    expect(win(state, 'contact').rect).toMatchObject({ x: MARGIN, y: MARGIN });
-    state = wmReducer(state, { type: 'move', id: 'contact', x: 5000, y: 5000 });
-    expect(win(state, 'contact').rect).toMatchObject({
-      x: VIEWPORT.width - MARGIN - size.width,
-      y: VIEWPORT.height - MARGIN - size.height,
-    });
-  });
-
-  it('frees a snapped window at its remembered size when it is moved', () => {
-    const size = getApp('contact').defaultSize;
+  it('puts a floating window back at its old place in the order', () => {
+    const three = open(['home', 'chess', 'experience']);
     const state = run(
       [
-        { type: 'snap', id: 'contact', snap: 'max' },
-        { type: 'moveBy', id: 'contact', dx: STEP, dy: STEP },
+        { type: 'float', id: 'chess', rect: { x: 300, y: 100, width: 500, height: 400 } },
+        { type: 'tileOne', id: 'chess' },
       ],
-      open('contact'),
+      three,
     );
-    expect(win(state, 'contact').snap).toBe('none');
-    expect(win(state, 'contact').rect).toEqual({ x: MARGIN + STEP, y: MARGIN + STEP, ...size });
+    expect(win(state, 'chess').mode).toBe('tiled');
+    expect(['home', 'chess', 'experience'].map((id) => shown(state, id))).toEqual(tileRects(3, W1440));
+  });
+
+  it('floats from the button at the remembered rectangle, else at the default size centred', () => {
+    const two = open(['home', 'contact']);
+    const first = run([{ type: 'float', id: 'contact' }], two);
+    const { width, height } = getApp('contact').defaultSize;
+    expect(shown(first, 'contact')).toEqual({
+      x: Math.round((W1440.width - width) / 2),
+      y: 16,
+      width,
+      height,
+    });
+    const placed = { x: 400, y: 200, width: 500, height: 300 };
+    const again = run(
+      [
+        { type: 'move', id: 'contact', x: placed.x, y: placed.y },
+        { type: 'resize', id: 'contact', width: placed.width, height: placed.height },
+        { type: 'tileOne', id: 'contact' },
+        { type: 'float', id: 'contact' },
+      ],
+      first,
+    );
+    expect(shown(again, 'contact')).toEqual(placed);
+  });
+
+  it('toggles between floating and tiled with Alt+T', () => {
+    const two = open(['home', 'chess']);
+    const floated = run([{ type: 'toggleFloat', id: 'chess' }], two);
+    expect(win(floated, 'chess').mode).toBe('floating');
+    const back = run([{ type: 'toggleFloat', id: 'chess' }], floated);
+    expect(win(back, 'chess').mode).toBe('tiled');
+    expect(shown(back, 'chess')).toEqual(tileRects(2, W1440)[1]);
+  });
+
+  it('tiles every window with "tile", and clears Maximise', () => {
+    const state = run(
+      [
+        { type: 'float', id: 'chess' },
+        { type: 'toggleMax', id: 'home' },
+        { type: 'tile' },
+      ],
+      open(['home', 'chess', 'orbit']),
+    );
+    expect(state.windows.every((item) => item.mode === 'tiled' && !item.max)).toBe(true);
+    expect(['home', 'chess', 'orbit'].map((id) => shown(state, id))).toEqual(tileRects(3, W1440));
+  });
+
+  it('moves a tile to the first or the last place', () => {
+    const state = open(['home', 'chess', 'orbit']);
+    const first = run([{ type: 'place', id: 'orbit', place: 'first' }], state);
+    expect(first.windows.map((item) => item.id)).toEqual(['orbit', 'home', 'chess']);
+    const last = run([{ type: 'place', id: 'orbit', place: 'last' }], first);
+    expect(last.windows.map((item) => item.id)).toEqual(['home', 'chess', 'orbit']);
+    expect(layout(first).placed.get('orbit')?.first).toBe(true);
   });
 });
 
-describe('resize', () => {
-  it('resizes to a size and by a step, from the top left corner', () => {
-    let state = run(
-      [
-        { type: 'move', id: 'contact', x: 100, y: 100 },
-        { type: 'resize', id: 'contact', width: 500, height: 450 },
-      ],
-      open('contact'),
-    );
-    expect(win(state, 'contact').rect).toEqual({ x: 100, y: 100, width: 500, height: 450 });
-    state = wmReducer(state, { type: 'resizeBy', id: 'contact', dw: STEP, dh: -STEP });
-    expect(win(state, 'contact').rect).toEqual({
-      x: 100,
-      y: 100,
-      width: 500 + STEP,
-      height: 450 - STEP,
-    });
+describe('move and resize', () => {
+  it('swaps a tile with its neighbour in move mode', () => {
+    const state = open(['home', 'chess', 'orbit']);
+    const back = run([{ type: 'moveBy', id: 'chess', dx: -STEP, dy: 0 }], state);
+    expect(back.windows.map((item) => item.id)).toEqual(['chess', 'home', 'orbit']);
+    const on = run([{ type: 'moveBy', id: 'chess', dx: 0, dy: STEP }], state);
+    expect(on.windows.map((item) => item.id)).toEqual(['home', 'orbit', 'chess']);
+    // The last tile has nothing after it.
+    expect(run([{ type: 'moveBy', id: 'orbit', dx: STEP, dy: 0 }], state)).toBe(state);
   });
 
-  it('never goes below the minimum size of the app', () => {
-    const min = getApp('contact').minSize;
-    const state = run([{ type: 'resize', id: 'contact', width: 10, height: 10 }], open('contact'));
-    expect(win(state, 'contact').rect).toMatchObject(min);
-  });
-
-  it('never grows past the edge of the workspace', () => {
+  it('nudges a floating window by a step and keeps it inside the workspace', () => {
     const state = run(
-      [
-        { type: 'move', id: 'contact', x: 300, y: 200 },
-        { type: 'resize', id: 'contact', width: 5000, height: 5000 },
-      ],
-      open('contact'),
+      [{ type: 'float', id: 'contact', rect: { x: 300, y: 100, width: 480, height: 320 } }],
+      open(['home', 'contact']),
     );
-    expect(win(state, 'contact').rect).toEqual({
+    const moved = run([{ type: 'moveBy', id: 'contact', dx: STEP, dy: STEP }], state);
+    expect(shown(moved, 'contact')).toMatchObject({ x: 316, y: 116 });
+    const far = run([{ type: 'move', id: 'contact', x: 5000, y: -50 }], state);
+    expect(shown(far, 'contact')).toMatchObject({ x: W1440.width - MARGIN - 480, y: MARGIN });
+  });
+
+  it('floats a tile at its size on screen when it is resized, and stops content growing it', () => {
+    const state = open(['home', 'chess']);
+    const tile = shown(state, 'chess');
+    const resized = run([{ type: 'resizeBy', id: 'chess', dw: -STEP, dh: -STEP }], state);
+    expect(win(resized, 'chess').mode).toBe('floating');
+    expect(win(resized, 'chess').sized).toBe(true);
+    expect(shown(resized, 'chess')).toEqual({ ...tile, width: tile.width - STEP, height: tile.height - STEP });
+  });
+
+  it('never resizes below the minimum size of the app or past the workspace', () => {
+    const state = run(
+      [{ type: 'float', id: 'contact', rect: { x: 300, y: 100, width: 480, height: 320 } }],
+      open(['home', 'contact']),
+    );
+    const small = run([{ type: 'resize', id: 'contact', width: 10, height: 10 }], state);
+    expect(shown(small, 'contact')).toMatchObject(getApp('contact').minSize);
+    const big = run([{ type: 'resize', id: 'contact', width: 5000, height: 5000 }], state);
+    expect(shown(big, 'contact')).toEqual({
       x: 300,
-      y: 200,
-      width: VIEWPORT.width - MARGIN - 300,
-      height: VIEWPORT.height - MARGIN - 200,
-    });
-  });
-
-  it('starts from the size on screen when the window is snapped', () => {
-    const state = run(
-      [
-        { type: 'snap', id: 'contact', snap: 'left' },
-        { type: 'resizeBy', id: 'contact', dw: -STEP, dh: -STEP },
-      ],
-      open('contact'),
-    );
-    const half = Math.floor((VIEWPORT.width - 3 * MARGIN) / 2);
-    expect(win(state, 'contact').snap).toBe('none');
-    expect(win(state, 'contact').rect).toEqual({
-      x: MARGIN,
-      y: MARGIN,
-      width: half - STEP,
-      height: VIEWPORT.height - 2 * MARGIN - STEP,
+      y: 100,
+      width: W1440.width - MARGIN - 300,
+      height: W1440.height - MARGIN - 100,
     });
   });
 });
 
-describe('snap, maximise and restore', () => {
-  it('snaps left and right into two halves with a gutter', () => {
-    const state = run(
-      [
-        { type: 'snap', id: 'contact', snap: 'left' },
-        { type: 'snap', id: 'terminal', snap: 'right' },
-      ],
-      open('contact', 'terminal'),
-    );
-    const left = shown(state, 'contact');
-    const right = shown(state, 'terminal');
-    expect(left).toEqual({ x: 8, y: 8, width: 588, height: 784 });
-    expect(right).toEqual({ x: 604, y: 8, width: 588, height: 784 });
-    expect(right.x - (left.x + left.width)).toBe(MARGIN);
+describe('maximise', () => {
+  it('covers the workspace, keeps the tile order, and restores', () => {
+    const state = open(['home', 'chess']);
+    const max = run([{ type: 'toggleMax', id: 'home' }], state);
+    expect(shown(max, 'home')).toEqual(fullRect(W1440));
+    // The other tile stays where it was.
+    expect(shown(max, 'chess')).toEqual(tileRects(2, W1440)[1]);
+    const back = run([{ type: 'toggleMax', id: 'home' }], max);
+    expect(shown(back, 'home')).toEqual(tileRects(2, W1440)[0]);
   });
 
-  it('maximises to the workspace less the margin, then restores the old rectangle', () => {
-    const before = open('contact');
-    const old = win(before, 'contact').rect;
-    let state = wmReducer(before, { type: 'toggleMax', id: 'contact' });
-    expect(win(state, 'contact').snap).toBe('max');
-    expect(shown(state, 'contact')).toEqual({ x: 8, y: 8, width: 1184, height: 784 });
-    state = wmReducer(state, { type: 'toggleMax', id: 'contact' });
-    expect(win(state, 'contact').snap).toBe('none');
-    expect(shown(state, 'contact')).toEqual(old);
+  it('maximises and restores with place "max" and "restore"', () => {
+    const state = open(['chess']);
+    const max = run([{ type: 'place', id: 'chess', place: 'max' }], state);
+    expect(win(max, 'chess').max).toBe(true);
+    expect(run([{ type: 'place', id: 'chess', place: 'max' }], max)).toBe(max);
+    expect(win(run([{ type: 'place', id: 'chess', place: 'restore' }], max), 'chess').max).toBe(false);
   });
 
-  it('restores from a snap with snap "none"', () => {
-    const before = open('contact');
-    const state = run(
-      [
-        { type: 'snap', id: 'contact', snap: 'right' },
-        { type: 'snap', id: 'contact', snap: 'none' },
-      ],
-      before,
-    );
-    expect(shown(state, 'contact')).toEqual(win(before, 'contact').rect);
-  });
-
-  it('puts the place and the snap back with "setGeometry" (Esc in move mode)', () => {
-    const before = open('contact');
-    const { rect, snap } = win(before, 'contact');
-    const moved = run(
-      [
-        { type: 'moveBy', id: 'contact', dx: 64, dy: 64 },
-        { type: 'snap', id: 'contact', snap: 'left' },
-      ],
-      before,
-    );
-    const state = wmReducer(moved, { type: 'setGeometry', id: 'contact', rect, snap });
-    expect(win(state, 'contact')).toEqual(win(before, 'contact'));
-    // Nothing to put back: the same state comes out.
-    expect(wmReducer(state, { type: 'setGeometry', id: 'contact', rect, snap })).toBe(state);
-  });
-
-  it('keeps the title, the arguments and the order when the place is put back', () => {
-    const before = run([{ type: 'open', appId: 'chess' }], open('viewer'));
-    const { rect, snap } = win(before, 'viewer');
+  it('puts place, mode and order back with "setGeometry" (Esc in move mode)', () => {
+    const state = open(['home', 'chess', 'orbit']);
+    const origin = { mode: 'tiled' as const, max: false, index: 1 };
     const changed = run(
       [
-        { type: 'moveBy', id: 'viewer', dx: 64, dy: 64 },
-        { type: 'setTitle', id: 'viewer', title: 'A new title' },
-        { type: 'open', appId: 'viewer', args: { sym: 'FEMTO' } },
+        { type: 'moveBy', id: 'chess', dx: STEP, dy: 0 },
+        { type: 'toggleMax', id: 'chess' },
       ],
-      before,
+      state,
     );
-    const state = wmReducer(changed, { type: 'setGeometry', id: 'viewer', rect, snap });
-    expect(win(state, 'viewer')).toEqual({
-      ...win(changed, 'viewer'),
-      rect,
-      snap,
-    });
-    expect(win(state, 'viewer').title).toBe('A new title');
-    expect(win(state, 'viewer').args).toEqual({ sym: 'FEMTO' });
-    expect(topWindow(state)?.id).toBe('viewer');
+    expect(changed.windows.map((item) => item.id)).toEqual(['home', 'orbit', 'chess']);
+    const back = run([{ type: 'setGeometry', id: 'chess', geometry: origin }], changed);
+    expect(back.windows.map((item) => item.id)).toEqual(['home', 'chess', 'orbit']);
+    expect(win(back, 'chess')).toMatchObject({ mode: 'tiled', max: false });
+  });
+
+  it('keeps the title, the arguments and the stacking order when the place is put back', () => {
+    const state = run(
+      [
+        { type: 'open', appId: 'viewer', args: { sym: 'ORBIT' } },
+        { type: 'setTitle', id: 'viewer', title: 'Orbit' },
+      ],
+      open(['home']),
+    );
+    const back = run(
+      [{ type: 'setGeometry', id: 'viewer', geometry: { mode: 'tiled', max: false, index: 1 } }],
+      state,
+    );
+    expect(win(back, 'viewer')).toMatchObject({ title: 'Orbit', args: { sym: 'ORBIT' }, z: win(state, 'viewer').z });
   });
 });
 
-describe('tile', () => {
-  it('puts the open windows side by side in equal columns, in the order they were opened', () => {
-    const viewport = { width: 1440, height: 792 };
-    let state = emptyState(viewport);
-    state = wmReducer(state, { type: 'open', appId: 'home' });
-    state = wmReducer(state, { type: 'open', appId: 'chess' });
-    state = wmReducer(state, { type: 'open', appId: 'contact' });
-    state = wmReducer(state, { type: 'snap', id: 'chess', snap: 'max' });
-    const tiled = wmReducer(state, { type: 'tile' });
-    const rects = tiled.windows.map((win) => displayRect(win, viewport));
-    expect(tiled.windows.map((win) => win.snap)).toEqual(['none', 'none', 'none']);
-    expect(rects.map((rect) => rect.x)).toEqual([8, 485, 962]);
-    for (const rect of rects) {
-      expect(rect).toMatchObject({ y: 8, width: 469, height: 776 });
-    }
-    // The stacking order stays as it was.
-    expect(topWindow(tiled)?.id).toBe('contact');
-  });
-
-  it('gives one window the whole desk, and leaves an empty desk alone', () => {
-    const viewport = { width: 1000, height: 700 };
-    const one = wmReducer(wmReducer(emptyState(viewport), { type: 'open', appId: 'contact' }), {
-      type: 'tile',
+describe('content that needs more room', () => {
+  it('grows a floating window to fit its content, while there is room', () => {
+    const state = run(
+      [{ type: 'float', id: 'contact', rect: { x: 300, y: 100, width: 480, height: 320 } }],
+      open(['home', 'contact']),
+    );
+    const grown = run([{ type: 'fit', id: 'contact', height: 500 }], state);
+    expect(shown(grown, 'contact')).toEqual({ x: 300, y: 100, width: 480, height: 500 });
+    // With no room below, it moves up. It never grows past the workspace.
+    const tall = run([{ type: 'fit', id: 'contact', height: 5000 }], state);
+    expect(shown(tall, 'contact')).toEqual({
+      x: 300,
+      y: MARGIN,
+      width: 480,
+      height: W1440.height - 2 * MARGIN,
     });
-    expect(displayRect(one.windows[0] as Win, viewport)).toEqual({ x: 8, y: 8, width: 984, height: 684 });
-    const empty = emptyState(viewport);
-    expect(wmReducer(empty, { type: 'tile' })).toBe(empty);
   });
 
-  it('never makes a window smaller than its app allows', () => {
-    const viewport = { width: 700, height: 600 };
-    let state = emptyState(viewport);
-    for (const appId of ['home', 'chess', 'orderbook'] as const) {
-      state = wmReducer(state, { type: 'open', appId });
-    }
-    const tiled = wmReducer(state, { type: 'tile' });
-    for (const win of tiled.windows) {
-      const rect = displayRect(win, viewport);
-      expect(rect.width).toBeGreaterThanOrEqual(360);
-      expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width - 8);
-    }
+  it('grows a window that is alone, up to the room above the dock', () => {
+    const state = open(['contact']);
+    const grown = run([{ type: 'fit', id: 'contact', height: 600 }], state);
+    expect(shown(grown, 'contact').height).toBe(600);
+    const tall = run([{ type: 'fit', id: 'contact', height: 5000 }], state);
+    expect(shown(tall, 'contact').height).toBe(W1440.height - 32);
+  });
+
+  it('leaves tiles, maximised windows and windows the visitor sized alone', () => {
+    const tiles = open(['home', 'contact']);
+    expect(run([{ type: 'fit', id: 'contact', height: 900 }], tiles)).toBe(tiles);
+    const sized = run([{ type: 'resizeBy', id: 'contact', dw: 0, dh: -STEP }], tiles);
+    expect(run([{ type: 'fit', id: 'contact', height: 900 }], sized)).toBe(sized);
+    const max = run([{ type: 'toggleMax', id: 'contact' }], open(['contact']));
+    expect(run([{ type: 'fit', id: 'contact', height: 900 }], max)).toBe(max);
   });
 });
 
 describe('viewport', () => {
-  it('pulls windows back inside when the workspace shrinks', () => {
-    const start = run([{ type: 'move', id: 'contact', x: 700, y: 370 }], open('contact'));
-    const size = getApp('contact').defaultSize;
-    const state = wmReducer(start, { type: 'viewport', size: { width: 800, height: 600 } });
-    expect(state.viewport).toEqual({ width: 800, height: 600 });
-    expect(win(state, 'contact').rect).toEqual({
-      x: 800 - MARGIN - size.width,
-      y: 600 - MARGIN - size.height,
-      ...size,
-    });
+  it('pulls floating windows back inside when the workspace shrinks', () => {
+    const state = run(
+      [
+        { type: 'float', id: 'contact', rect: { x: 900, y: 400, width: 480, height: 320 } },
+        { type: 'viewport', size: W1024 },
+      ],
+      open(['home', 'contact']),
+    );
+    const rect = shown(state, 'contact');
+    expect(rect.x + rect.width).toBeLessThanOrEqual(W1024.width - MARGIN);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(W1024.height - MARGIN);
   });
 
-  it('shrinks a window that is larger than the workspace, down to its minimum', () => {
-    const app = getApp('chess');
-    const state = wmReducer(open('chess'), { type: 'viewport', size: { width: 500, height: 300 } });
-    const rect = win(state, 'chess').rect;
-    expect(rect.width).toBe(Math.max(app.minSize.width, 500 - 2 * MARGIN));
-    expect(rect.height).toBe(Math.max(app.minSize.height, 300 - 2 * MARGIN));
-    expect(rect.x).toBe(MARGIN);
-    expect(rect.y).toBe(MARGIN);
-  });
-
-  it('follows the workspace when a window is snapped', () => {
-    const start = run([{ type: 'snap', id: 'contact', snap: 'max' }], open('contact'));
-    const state = wmReducer(start, { type: 'viewport', size: { width: 1000, height: 700 } });
-    expect(shown(state, 'contact')).toEqual({ x: 8, y: 8, width: 984, height: 684 });
+  it('follows the workspace with the tiles', () => {
+    const state = run([{ type: 'viewport', size: W1024 }], open(['home', 'chess']));
+    expect(shown(state, 'chess')).toEqual(tileRects(2, W1024)[1]);
   });
 
   it('keeps the same window list when nothing has to move', () => {
-    const start = open('contact');
-    const state = wmReducer(start, { type: 'viewport', size: { width: 1300, height: 900 } });
-    expect(state.windows).toBe(start.windows);
-    expect(state.viewport).toEqual({ width: 1300, height: 900 });
+    const state = open(['home', 'chess']);
+    const next = run([{ type: 'viewport', size: { width: 1400, height: 780 } }], state);
+    expect(next.windows).toBe(state.windows);
   });
 
   it('ignores an empty measurement', () => {
-    const start = open('contact');
-    expect(wmReducer(start, { type: 'viewport', size: { width: 0, height: 0 } })).toBe(start);
+    const state = open(['chess']);
+    expect(run([{ type: 'viewport', size: { width: 0, height: 0 } }], state)).toBe(state);
   });
 });
 
 describe('titles', () => {
   it('lets an app change the title of its window', () => {
-    const state = run([{ type: 'setTitle', id: 'viewer', title: 'Orbit' }], open('viewer'));
-    expect(win(state, 'viewer').title).toBe('Orbit');
-    expect(wmReducer(state, { type: 'setTitle', id: 'viewer', title: 'Orbit' })).toBe(state);
+    const state = run([{ type: 'setTitle', id: 'chess', title: 'Chess: your move' }], open(['chess']));
+    expect(win(state, 'chess').title).toBe('Chess: your move');
   });
 });
 
 describe('clampRect', () => {
   it('rounds to whole pixels', () => {
-    const rect = clampRect({ x: 10.4, y: 20.6, width: 300.5, height: 200.2 }, { width: 100, height: 100 }, VIEWPORT);
-    expect(rect).toEqual({ x: 10, y: 21, width: 301, height: 200 });
+    expect(clampRect({ x: 10.4, y: 20.6, width: 400.5, height: 300.2 }, { width: 100, height: 100 }, W1440)).toEqual({
+      x: 10,
+      y: 21,
+      width: 401,
+      height: 300,
+    });
   });
 });

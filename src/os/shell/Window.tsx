@@ -2,6 +2,12 @@
  * One window: the frame, its buttons, and the app inside.
  * The frame is a dialog that is not modal. Tab leaves it like any other part of the page.
  * Every pointer action here also has a button and a key.
+ *
+ * The buttons follow the place of the window (see layout in wm.ts):
+ *   a tile      Float window, Move to first place (not on the first tile), Maximise, Close
+ *   floating    Tile window, Maximise, Close
+ *   alone       Maximise, Close
+ * Maximise reads Restore while the window is maximised. The Move button is for the keyboard.
  */
 import {
   Component,
@@ -18,9 +24,18 @@ import {
 import { getApp } from '../registry';
 import { tagTip } from '../shared/copy';
 import type { AppComponent, AppId, OsApi } from '../types';
-import { AppIcon, CloseIcon, GripIcon, MaximiseIcon, MoveIcon, SnapIcon } from './icons';
+import {
+  AppIcon,
+  CloseIcon,
+  FirstIcon,
+  FloatIcon,
+  GripIcon,
+  MaximiseIcon,
+  MoveIcon,
+  TileIcon,
+} from './icons';
 import { MOVE_HINT, RESIZE_HINT, type Mode } from './keymap';
-import type { Rect, Win, WmAction } from './wm';
+import type { Placed, Win, WmAction } from './wm';
 
 const lazyApps = new Map<AppId, LazyExoticComponent<AppComponent>>();
 
@@ -70,8 +85,8 @@ export function windowDomId(id: string): string {
 
 export interface WindowProps {
   win: Win;
-  /** Where to draw the window. */
-  rect: Rect;
+  /** Where to draw the window, and how it is placed. */
+  placed: Placed;
   focused: boolean;
   /** The keyboard mode this window is in, if any. */
   mode: Mode | null;
@@ -90,6 +105,11 @@ interface Drag {
   a: number;
   b: number;
   moved: boolean;
+  /** A tile lifts out once the pointer has gone 12 pixels. Then it floats. */
+  lift: boolean;
+  /** Where the pointer took hold, inside the frame. */
+  grabX: number;
+  grabY: number;
 }
 
 interface TipButtonProps {
@@ -126,24 +146,36 @@ function TipButton({ label, keys, pressed, onClick, children }: TipButtonProps) 
   );
 }
 
-/** A pointer must travel this far before a press counts as a drag. */
+/** A pointer must travel this far before a press counts as a drag of a floating window. */
 const DRAG_START = 3;
+/** A tile must be dragged this far before it lifts out and floats. */
+export const LIFT_START = 12;
 
 /** Content further below than this counts as "more below". */
 const MORE_SLACK = 8;
 
 /**
- * True while the element can scroll further down. It follows scrolling, a change of size
- * and new content, so a window that hides rows below its edge says so.
+ * Watches a scrolling element. Gives true while it can scroll further down, and calls
+ * onOverflow with how far its content runs past its bottom edge. It follows scrolling,
+ * a change of size and new content.
  */
-function useMoreBelow(element: HTMLElement | null): boolean {
+function useMoreBelow(
+  element: HTMLElement | null,
+  onOverflow: (overflow: number) => void,
+  /** A change here checks again, though nothing changed size: a tile that has just floated. */
+  recheck: string,
+): boolean {
   const [more, setMore] = useState(false);
+  const report = useRef(onOverflow);
+  report.current = onOverflow;
   useEffect(() => {
     if (!element) {
       return;
     }
-    const check = () =>
+    const check = () => {
       setMore(element.scrollHeight - element.scrollTop - element.clientHeight > MORE_SLACK);
+      report.current(element.scrollHeight - element.clientHeight);
+    };
     check();
     element.addEventListener('scroll', check, { passive: true });
     if (typeof ResizeObserver === 'undefined') {
@@ -167,20 +199,32 @@ function useMoreBelow(element: HTMLElement | null): boolean {
       sizes.disconnect();
       children?.disconnect();
     };
-  }, [element]);
+  }, [element, recheck]);
   return more;
 }
 
-export function Window({ win, rect, focused, mode, animate, os, dispatch, onClose, onMode }: WindowProps) {
+export function Window({ win, placed, focused, mode, animate, os, dispatch, onClose, onMode }: WindowProps) {
   const app = getApp(win.appId);
   const App = lazyApp(win.appId);
+  const { rect, role } = placed;
   const titleId = `${windowDomId(win.id)}-title`;
   const hintId = `${windowDomId(win.id)}-hint`;
   // Decide once, when the window appears, whether it may fade in.
   const [fadeIn] = useState(animate);
   const drag = useRef<Drag | null>(null);
+  const frame = useRef<HTMLElement>(null);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
-  const moreBelow = useMoreBelow(body);
+  // A window with room to grow is never shorter than its content needs.
+  const canGrow = (role === 'floating' || role === 'alone') && !win.max && !win.sized;
+  const moreBelow = useMoreBelow(
+    body,
+    (overflow) => {
+      if (canGrow && overflow > 1 && frame.current) {
+        dispatch({ type: 'fit', id: win.id, height: frame.current.offsetHeight + overflow });
+      }
+    },
+    canGrow ? 'grow' : 'keep',
+  );
   const resizeDragged = useRef(false);
   // Esc hides the tooltips of the title bar buttons until the pointer or focus moves on.
   // It works wherever focus is, so a tip shown by hover alone can be dismissed too.
@@ -195,8 +239,18 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const startDrag = (event: ReactPointerEvent<HTMLElement>, a: number, b: number) => {
-    drag.current = { pointerX: event.clientX, pointerY: event.clientY, a, b, moved: false };
+  const startDrag = (event: ReactPointerEvent<HTMLElement>, a: number, b: number, lift = false) => {
+    const box = frame.current?.getBoundingClientRect();
+    drag.current = {
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+      a,
+      b,
+      moved: false,
+      lift,
+      grabX: box ? event.clientX - box.left : 0,
+      grabY: box ? event.clientY - box.top : 0,
+    };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
@@ -219,8 +273,40 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
     drag.current = null;
   };
 
-  /** A snap button snaps, or restores when the window is already snapped that way. */
-  const toggled = (side: 'left' | 'right') => (win.snap === side ? 'none' : side);
+  /** A drag on the title bar: a floating window moves, a tile lifts out after 12 pixels. */
+  const onBarMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    if (!current) {
+      return;
+    }
+    if (!current.lift) {
+      const next = dragged(event);
+      if (next) {
+        dispatch({ type: 'move', id: win.id, x: next[0], y: next[1] });
+      }
+      return;
+    }
+    const dx = event.clientX - current.pointerX;
+    const dy = event.clientY - current.pointerY;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < LIFT_START) {
+      return;
+    }
+    // It floats under the pointer at the size it had. A maximised window takes the size it
+    // has without Maximise, and keeps the place the pointer took hold on its title bar.
+    const size = win.max ? placed.base : rect;
+    const start = win.max
+      ? {
+          x: rect.x + current.grabX - Math.min(current.grabX, size.width / 2),
+          y: rect.y + current.grabY - Math.min(current.grabY, 14),
+        }
+      : { x: rect.x, y: rect.y };
+    dispatch({
+      type: 'float',
+      id: win.id,
+      rect: { x: start.x + dx, y: start.y + dy, width: size.width, height: size.height },
+    });
+    drag.current = { ...current, a: start.x, b: start.y, moved: true, lift: false };
+  };
 
   const raise = () => {
     if (!focused) {
@@ -230,9 +316,12 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
 
   // A new set of arguments starts the app afresh, so apps may read args once.
   const argsKey = win.args ? JSON.stringify(win.args) : '';
+  const tiled = role === 'tile' || role === 'tab';
+  const floating = role === 'floating';
 
   return (
     <section
+      ref={frame}
       id={windowDomId(win.id)}
       className={fadeIn ? 'os-window os-window--new' : 'os-window'}
       role="dialog"
@@ -241,7 +330,10 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
       tabIndex={-1}
       data-app={win.appId}
       data-focused={focused}
-      data-snap={win.snap}
+      data-place={role}
+      data-max={win.max}
+      hidden={placed.hidden}
+      inert={placed.hidden}
       style={{
         left: rect.x,
         top: rect.y,
@@ -256,20 +348,16 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         className="os-window__bar"
         onPointerDown={(event) => {
           const onButton = (event.target as Element).closest('button');
-          if (event.button === 0 && !onButton) {
-            startDrag(event, rect.x, rect.y);
+          if (event.button !== 0 || onButton || role === 'full') {
+            return;
           }
+          startDrag(event, rect.x, rect.y, !floating || win.max);
         }}
-        onPointerMove={(event) => {
-          const next = dragged(event);
-          if (next) {
-            dispatch({ type: 'move', id: win.id, x: next[0], y: next[1] });
-          }
-        }}
+        onPointerMove={onBarMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onDoubleClick={(event) => {
-          if (!(event.target as Element).closest('button')) {
+          if (role !== 'full' && !(event.target as Element).closest('button')) {
             dispatch({ type: 'toggleMax', id: win.id });
           }
         }}
@@ -281,7 +369,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         <span className="os-chip" title={tagTip(app.mnemonic, app.title)}>
           {app.mnemonic}
         </span>
-        {/* The empty stretch of the bar. It carries the checker on the focused window. */}
+        {/* The empty stretch of the bar, where a drag starts. */}
         <span className="os-window__fill" />
         <span
           className="os-window__actions"
@@ -301,27 +389,40 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
           >
             <MoveIcon />
           </button>
-          <TipButton
-            label="Snap left"
-            // Pressed again, a snap button puts the window back. So restore has a button too.
-            pressed={win.snap === 'left'}
-            onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('left') })}
-          >
-            <SnapIcon side="left" />
-          </TipButton>
-          <TipButton
-            label="Snap right"
-            pressed={win.snap === 'right'}
-            onClick={() => dispatch({ type: 'snap', id: win.id, snap: toggled('right') })}
-          >
-            <SnapIcon side="right" />
-          </TipButton>
-          <TipButton
-            label={win.snap === 'max' ? 'Restore' : 'Maximise'}
-            onClick={() => dispatch({ type: 'toggleMax', id: win.id })}
-          >
-            <MaximiseIcon restored={win.snap !== 'max'} />
-          </TipButton>
+          {tiled ? (
+            <TipButton
+              label="Float window"
+              keys="Alt+T"
+              onClick={() => dispatch({ type: 'float', id: win.id })}
+            >
+              <FloatIcon />
+            </TipButton>
+          ) : null}
+          {floating ? (
+            <TipButton
+              label="Tile window"
+              keys="Alt+T"
+              onClick={() => dispatch({ type: 'tileOne', id: win.id })}
+            >
+              <TileIcon />
+            </TipButton>
+          ) : null}
+          {tiled && !placed.first ? (
+            <TipButton
+              label="Move to first place"
+              onClick={() => dispatch({ type: 'place', id: win.id, place: 'first' })}
+            >
+              <FirstIcon />
+            </TipButton>
+          ) : null}
+          {role !== 'full' ? (
+            <TipButton
+              label={win.max ? 'Restore' : 'Maximise'}
+              onClick={() => dispatch({ type: 'toggleMax', id: win.id })}
+            >
+              <MaximiseIcon restored={!win.max} />
+            </TipButton>
+          ) : null}
           <TipButton label="Close" keys="Alt+W" onClick={() => onClose(win.id)}>
             <CloseIcon />
           </TipButton>
@@ -349,6 +450,7 @@ export function Window({ win, rect, focused, mode, animate, os, dispatch, onClos
         </p>
       ) : null}
 
+      {/* On show on floating windows. On a tile it shows only while it has keyboard focus. */}
       <button
         type="button"
         className="os-window__grip"

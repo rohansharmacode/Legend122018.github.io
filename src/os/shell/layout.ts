@@ -9,21 +9,24 @@ import {
   emptyState,
   wmReducer,
   type Rect,
-  type Snap,
   type Win,
+  type WinMode,
   type WmState,
 } from './wm';
 
 /** sessionStorage key for the saved layout. A new visit starts on the first screen. */
 export const LAYOUT_KEY = 'os-layout';
-/** Layouts saved before the one-window first screen (versions 1 and 2) are dropped. */
-const LAYOUT_VERSION = 3;
+/**
+ * Layouts saved before the tiling desk (versions 1 to 3) are dropped, so a returning
+ * visitor meets the new arrangement.
+ */
+export const LAYOUT_VERSION = 4;
 
 /**
- * Height taken by the status bar (36px) and by the dock row (64px and two gaps of 8px).
+ * Height taken by the status bar (32px) and by the dock row (64px and two gaps of 8px).
  * shell.css uses the same values.
  */
-const BARS_HEIGHT = 36 + 80;
+const BARS_HEIGHT = 32 + 80;
 
 /** A first guess at the workspace size, before the element is measured. */
 export function estimateWorkspace(page: Size): Size {
@@ -34,9 +37,9 @@ export function estimateWorkspace(page: Size): Size {
 }
 
 /**
- * The first screen: the Summary alone. On a workspace 960 pixels wide or more it floats in
+ * The first screen: the Summary alone. On a workspace 960 pixels wide or more it sits in
  * the middle, clear of the desktop icons (see startRect in wm.ts). A narrower one gets it
- * maximised. The Console and the rest wait in the dock.
+ * across the whole workspace. The Console and the rest wait in the dock.
  */
 export function defaultLayout(viewport: Size): WmState {
   return wmReducer(emptyState(viewport), { type: 'reset' });
@@ -44,24 +47,27 @@ export function defaultLayout(viewport: Size): WmState {
 
 interface StoredWindow {
   appId: string;
-  rect: Rect;
-  snap: Snap;
+  mode: WinMode;
+  max: boolean;
+  float?: Rect;
   z: number;
   args?: AppArgs;
 }
 
+/** The windows in open order, which is also the tile order. */
 export function serialiseLayout(state: WmState): string {
   const windows: StoredWindow[] = state.windows.map((win) => ({
     appId: win.appId,
-    rect: win.rect,
-    snap: win.snap,
+    mode: win.mode,
+    max: win.max,
+    ...(win.float ? { float: win.float } : {}),
     z: win.z,
     ...(win.args ? { args: win.args } : {}),
   }));
   return JSON.stringify({ v: LAYOUT_VERSION, windows });
 }
 
-const SNAPS: readonly string[] = ['none', 'left', 'right', 'max'];
+const MODES: readonly string[] = ['tiled', 'floating'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -114,12 +120,16 @@ export function restoreLayout(raw: string | null | undefined, viewport: Size): W
     if (!isRecord(item)) {
       continue;
     }
-    const { appId, snap, z } = item;
-    const rect = readRect(item.rect);
-    if (typeof appId !== 'string' || !isAppId(appId) || !rect) {
+    const { appId, mode, max, z } = item;
+    const float = item.float === undefined ? undefined : readRect(item.float);
+    if (typeof appId !== 'string' || !isAppId(appId) || float === null) {
       continue;
     }
-    if (typeof snap !== 'string' || !SNAPS.includes(snap)) {
+    if (typeof mode !== 'string' || !MODES.includes(mode) || typeof max !== 'boolean') {
+      continue;
+    }
+    // A floating window needs its rectangle.
+    if (mode === 'floating' && !float) {
       continue;
     }
     if (typeof z !== 'number' || !Number.isFinite(z) || windows.some((win) => win.id === appId)) {
@@ -131,8 +141,9 @@ export function restoreLayout(raw: string | null | undefined, viewport: Size): W
       id: appId,
       appId,
       title: app.title,
-      rect: clampRect(rect, app.minSize, viewport),
-      snap: snap as Snap,
+      mode: mode as WinMode,
+      max,
+      ...(float ? { float: clampRect(float, app.minSize, viewport) } : {}),
       z,
       ...(args ? { args } : {}),
     });

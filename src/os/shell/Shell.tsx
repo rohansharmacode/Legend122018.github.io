@@ -31,17 +31,12 @@ import {
 } from './layout';
 import { HelpDialog } from './HelpDialog';
 import { StatusBar } from './StatusBar';
+import { ThemePanel } from './ThemePanel';
+import { readTheme, themeMessage } from './themes';
+import { addToast, Toasts, type Toast } from './Toasts';
 import { Wallpaper } from './Wallpaper';
 import { Window, windowDomId } from './Window';
-import {
-  displayRect,
-  findWindow,
-  topWindow,
-  wmReducer,
-  type Rect,
-  type Snap,
-  type WmState,
-} from './wm';
+import { findWindow, layout, topWindow, wmReducer, type Geometry, type WmState } from './wm';
 import './shell.css';
 
 export interface ShellProps {
@@ -63,6 +58,14 @@ export const THEME_KEY = 'os-theme';
 
 /** A focus request for "whichever window is on top after the next render". */
 const TOP = '\u0000top';
+
+/** sessionStorage key: set once the visitor has been told how to put a floating window back. */
+export const FLOAT_TIP_KEY = 'os-float-tip';
+
+/** Said once a session, the first time a window floats. */
+export function floatTip(title: string): string {
+  return `${title} floats. Tile window puts it back.`;
+}
 
 /** Said when copying the address fails. */
 export const COPY_FAILED = 'Copy failed. Select the address in the Contact window.';
@@ -139,16 +142,18 @@ function useReducedMotion(): boolean {
 interface ModeState {
   mode: Mode;
   id: string;
-  /** Place and snap of the window when the mode began. Esc puts them back, and nothing else. */
-  origin: { rect: Rect; snap: Snap };
+  /** Place, mode and size of the window when the mode began. Esc puts them back, and nothing else. */
+  origin: Geometry;
 }
 
 export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
   const [state, dispatch] = useReducer(wmReducer, undefined, initialState);
   const [modeState, setModeState] = useState<ModeState | null>(null);
-  const [theme, setTheme] = useState<Theme>(() =>
-    readStorage(THEME_KEY) === 'paper' ? 'paper' : 'desk',
-  );
+  const [theme, setTheme] = useState<Theme>(() => readTheme(readStorage(THEME_KEY)));
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeButton = useRef<HTMLButtonElement>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastCount = useRef(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [live, setLive] = useState({ text: '', count: 0 });
@@ -179,6 +184,21 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
 
   const announce = useCallback((message: string) => {
     setLive((current) => ({ text: message, count: current.count + 1 }));
+  }, []);
+
+  /** Say a desk event aloud and show it as a toast. */
+  const notify = useCallback(
+    (message: string) => {
+      announce(message);
+      toastCount.current += 1;
+      const toast = { id: toastCount.current, text: message };
+      setToasts((current) => addToast(current, toast));
+    },
+    [announce],
+  );
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
   /** Ask for keyboard focus on a window (or TOP) once the next render is done. */
@@ -237,9 +257,21 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
     [openApp, closeWindow, focusWindow, setTitle, announce, setView, reducedMotion],
   );
 
-  const changeTheme = useCallback((next: Theme) => {
-    setTheme(next);
-    writeStorage(THEME_KEY, next);
+  const changeTheme = useCallback(
+    (next: Theme) => {
+      setTheme(next);
+      writeStorage(THEME_KEY, next);
+      notify(themeMessage(next));
+    },
+    [notify],
+  );
+
+  /** Close the Theme panel. Esc and its Close button put focus back on the Theme button. */
+  const closeThemes = useCallback((refocus: boolean) => {
+    setThemeOpen(false);
+    if (refocus) {
+      themeButton.current?.focus();
+    }
   }, []);
 
   /** Close every window and show the Summary at its start. */
@@ -248,9 +280,9 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
     setModeState(null);
     removeStorage(LAYOUT_KEY, 'sessionStorage');
     skipSave.current = true;
-    announce(RESET_MESSAGE);
+    notify(RESET_MESSAGE);
     requestFocus(TOP);
-  }, [announce, requestFocus]);
+  }, [notify, requestFocus]);
 
   const copy = useCallback(() => {
     void copyAddress().then((ok) => announce(ok ? 'Address copied.' : COPY_FAILED));
@@ -276,7 +308,12 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
       setModeState({
         mode: wanted,
         id: windowId,
-        origin: { rect: target.rect, snap: target.snap },
+        origin: {
+          mode: target.mode,
+          max: target.max,
+          index: stateRef.current.windows.indexOf(target),
+          float: target.float,
+        },
       });
       announce(wanted === 'move' ? MOVE_HINT : RESIZE_HINT);
     },
@@ -297,14 +334,20 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
         case 'close':
           closeWindow(effect.id);
           break;
-        case 'snap':
-          dispatch({ type: 'snap', id: effect.id, snap: effect.snap });
+        case 'place':
+          dispatch({ type: 'place', id: effect.id, place: effect.place });
+          break;
+        case 'float':
+          dispatch({ type: 'float', id: effect.id });
           break;
         case 'tile':
           dispatch({ type: 'tile' });
           break;
         case 'theme':
           changeTheme(effect.theme);
+          break;
+        case 'themes':
+          setThemeOpen(true);
           break;
         case 'plain':
           setView('plain');
@@ -347,15 +390,15 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
   const runFromLauncher = useCallback(
     (text: string): string => {
       const { message, effect } = execute(text);
-      // Reset and copy announce their own outcome.
-      if (effect !== 'reset' && effect !== 'copy') {
+      // Reset, copy and a theme announce their own outcome.
+      if (effect !== 'reset' && effect !== 'copy' && effect !== 'theme') {
         announce(message);
       }
       if (effect) {
         setLauncherOpen(false);
         launcherReturn.current = null;
-        // Opening and focusing ask for focus themselves. Help takes its own.
-        if (!['open', 'focus', 'help', 'plain', 'reset'].includes(effect)) {
+        // Opening and focusing ask for focus themselves. Help and the Theme panel take their own.
+        if (!['open', 'focus', 'help', 'plain', 'reset', 'themes'].includes(effect)) {
           requestFocus(TOP);
         }
       }
@@ -405,6 +448,20 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // The first time a window floats in a session, say how to put it back.
+  const modes = useRef(new Map(state.windows.map((win) => [win.id, win.mode])));
+  useEffect(() => {
+    const before = modes.current;
+    modes.current = new Map(state.windows.map((win) => [win.id, win.mode]));
+    const lifted = state.windows.find(
+      (win) => win.mode === 'floating' && before.has(win.id) && before.get(win.id) !== 'floating',
+    );
+    if (lifted && readStorage(FLOAT_TIP_KEY, 'sessionStorage') === null) {
+      writeStorage(FLOAT_TIP_KEY, '1', 'sessionStorage');
+      notify(floatTip(lifted.title));
+    }
+  }, [state.windows, notify]);
 
   // Save the layout for this tab whenever a window changes. A reset saves nothing.
   useEffect(() => {
@@ -532,6 +589,11 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
             closeWindow(focused.id);
           }
           break;
+        case 'float':
+          if (focused) {
+            dispatch({ type: 'toggleFloat', id: focused.id });
+          }
+          break;
         case 'mode':
           if (focused) {
             toggleMode(action.mode, focused.id);
@@ -544,14 +606,14 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
             dispatch({ type: 'resizeBy', id: current.id, dw: action.dx, dh: action.dy });
           }
           break;
-        case 'snap':
+        case 'place':
           if (current) {
-            dispatch({ type: 'snap', id: current.id, snap: action.snap });
+            dispatch({ type: 'place', id: current.id, place: action.place });
           }
           break;
         case 'cancel':
           if (current) {
-            dispatch({ type: 'setGeometry', id: current.id, ...current.origin });
+            dispatch({ type: 'setGeometry', id: current.id, geometry: current.origin });
           }
           setModeState(null);
           announce('Move cancelled.');
@@ -580,6 +642,9 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
     helpButton.current?.focus();
   }, []);
 
+  const placement = layout(state);
+  const tabs = placement.tabs;
+
   return (
     <div className="os-shell" data-theme={theme}>
       <Wallpaper />
@@ -591,8 +656,9 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
 
       <StatusBar
         reducedMotion={reducedMotion}
-        theme={theme}
-        onTheme={changeTheme}
+        themeOpen={themeOpen}
+        themeButton={themeButton}
+        onThemes={() => setThemeOpen((open) => !open)}
         onReset={resetDesk}
         onPlain={() => setView('plain')}
         onContact={() => openApp('contact')}
@@ -603,20 +669,53 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
 
       <main className="os-desk" ref={desk} aria-label="Desk">
         <DesktopIcons onOpen={openApp} />
-        {state.windows.map((win) => (
-          <Window
-            key={win.id}
-            win={win}
-            rect={displayRect(win, state.viewport)}
-            focused={win.id === top?.id}
+        {state.windows.map((win) => {
+          const placed = placement.placed.get(win.id);
+          return placed ? (
+            <Window
+              key={win.id}
+              win={win}
+              placed={placed}
+              focused={win.id === top?.id}
             mode={mode?.id === win.id ? mode.mode : null}
             animate={booted.current}
             os={os}
             dispatch={dispatch}
-            onClose={closeWindow}
-            onMode={toggleMode}
-          />
-        ))}
+              onClose={closeWindow}
+              onMode={toggleMode}
+            />
+          ) : null;
+        })}
+        {tabs ? (
+          <div
+            className="os-tabstrip"
+            role="group"
+            aria-label="Windows in the last tile"
+            style={{
+              left: tabs.rect.x,
+              top: tabs.rect.y,
+              width: tabs.rect.width,
+              height: tabs.rect.height,
+              zIndex: findWindow(state, tabs.shown)?.z ?? 1,
+            }}
+          >
+            {tabs.ids.map((id) => {
+              const win = findWindow(state, id);
+              return win ? (
+                <button
+                  key={id}
+                  type="button"
+                  className="os-tabstrip__tab"
+                  aria-pressed={id === tabs.shown}
+                  data-focused={id === top?.id}
+                  onClick={() => focusWindow(id)}
+                >
+                  {win.title}
+                </button>
+              ) : null;
+            })}
+          </div>
+        ) : null}
         {state.windows.length === 0 ? (
           <div className="os-desk__empty">
             <p>No open windows. Open a section from the dock below, or reset the desk.</p>
@@ -639,6 +738,12 @@ export function Shell({ setView, takeFocus = false, onShow }: ShellProps) {
       {launcherOpen ? <Launcher onRun={runFromLauncher} onClose={closeLauncher} /> : null}
 
       {helpOpen ? <HelpDialog onClose={closeHelp} /> : null}
+
+      {themeOpen ? (
+        <ThemePanel theme={theme} onPick={changeTheme} onClose={closeThemes} anchor={themeButton} />
+      ) : null}
+
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
 
       <div className="os-live visually-hidden" role="status" aria-live="polite">
         {/* A new element each time, so a repeated message is read again. */}

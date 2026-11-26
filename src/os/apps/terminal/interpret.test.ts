@@ -52,7 +52,8 @@ describe('interpret: printing words', () => {
         'Windows',
         '  open NAME       open a window, for example open chess',
         '                  (NAME GO also works)',
-        '  close, next     close or switch windows (also: prev, tile)',
+        '  close, next     close or switch windows (also: prev)',
+        '  float, tile     lift the window out, or tile every window',
         '  snap SIDE       left, right, full or restore',
         '  reset           close everything and show the start layout',
         'Files',
@@ -61,7 +62,8 @@ describe('interpret: printing words', () => {
         '  read PATH       print a file, for example read contact.txt (also: cat)',
         '  quote CODE      one line on a project, for example quote MMSIM',
         'Desk',
-        '  dark, light     change the theme (also: desk, paper)',
+        '  theme NAME      dark, light, ledger or contrast',
+        '  dark, light     the same in one word (also: ledger, contrast)',
         '  plain           show every section on one page',
         '  clear           clear this console (also: flat)',
         'Up and Down recall commands. Tab completes a word.',
@@ -72,7 +74,7 @@ describe('interpret: printing words', () => {
 
   it('gives each help row two cells, so a wrapped line stays in its column', () => {
     const rows = helpLines().filter((line) => line.cells);
-    expect(rows).toHaveLength(21);
+    expect(rows).toHaveLength(23);
     expect(rows[0]?.cells).toEqual(['projects', 'list every project (also: book)']);
     expect(helpLines()[0]).toEqual({ text: 'Words' });
   });
@@ -325,12 +327,21 @@ describe('interpret: window, theme, desk and view words', () => {
       ['desk', 'dark'],
       ['Light', 'light'],
       ['paper', 'light'],
+      ['ledger', 'ledger'],
+      ['theme ledger', 'ledger'],
+      ['high contrast', 'contrast'],
+      ['theme', 'themes'],
+      ['float', 'float'],
       ['reset', 'reset'],
       ['tidy', 'reset'],
     ];
     for (const [typed, input] of cases) {
       expect(run(typed), typed).toEqual({ lines: [], action: { type: 'shell', input } });
     }
+  });
+
+  it('explains a theme it does not know, without asking the shell', () => {
+    expect(text('theme purple')).toEqual(['No theme "purple". theme takes dark, light, ledger or contrast.']);
   });
 
   it('explains a bad or missing side for snap, without asking the shell', () => {

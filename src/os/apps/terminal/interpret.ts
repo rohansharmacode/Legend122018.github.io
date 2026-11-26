@@ -10,6 +10,7 @@ import type { Site } from '../../../content/site';
 import {
   parseWords,
   unknownMessage,
+  unknownThemeMessage,
   type DeskAction,
   type MenuTarget,
   type PrintId,
@@ -84,7 +85,8 @@ const HELP_ROWS: readonly HelpRow[] = [
   'Windows',
   ['open NAME', 'open a window, for example open chess'],
   ['', '(NAME GO also works)'],
-  ['close, next', 'close or switch windows (also: prev, tile)'],
+  ['close, next', 'close or switch windows (also: prev)'],
+  ['float, tile', 'lift the window out, or tile every window'],
   ['snap SIDE', 'left, right, full or restore'],
   ['reset', 'close everything and show the start layout'],
   'Files',
@@ -93,7 +95,8 @@ const HELP_ROWS: readonly HelpRow[] = [
   ['read PATH', 'print a file, for example read contact.txt (also: cat)'],
   ['quote CODE', 'one line on a project, for example quote MMSIM'],
   'Desk',
-  ['dark, light', 'change the theme (also: desk, paper)'],
+  ['theme NAME', 'dark, light, ledger or contrast'],
+  ['dark, light', 'the same in one word (also: ledger, contrast)'],
   ['plain', 'show every section on one page'],
   ['clear', 'clear this console (also: flat)'],
   'Up and Down recall commands. Tab completes a word.',
@@ -249,6 +252,8 @@ export function interpret(input: string, content: Site): CommandResult {
         : shell(`snap ${parsed.side}`);
     case 'open':
       return { lines: [out('open needs a name. Example: open chess.')] };
+    case 'theme':
+      return { lines: [out(unknownThemeMessage(parsed.name))] };
     case 'unknown':
       return { lines: [out(unknownMessage(parsed))] };
     case 'entry': {

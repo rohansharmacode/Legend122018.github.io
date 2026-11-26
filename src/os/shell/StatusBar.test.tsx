@@ -17,8 +17,9 @@ const ITEMS = tickerOnly();
 function renderBar(overrides: Partial<StatusBarProps> = {}) {
   const props: StatusBarProps = {
     reducedMotion: true,
-    theme: 'desk',
-    onTheme: vi.fn(),
+    themeOpen: false,
+    themeButton: createRef<HTMLButtonElement>(),
+    onThemes: vi.fn(),
     onReset: vi.fn(),
     onPlain: vi.fn(),
     onContact: vi.fn(),
@@ -110,28 +111,30 @@ describe('ticker', () => {
     expect(shownLabels(container)[0]).toBe(ITEMS[2]?.label);
   });
 
-  it('keeps "Next result" in both states, so no button in the bar moves on pause', async () => {
+  it('adds "Next result" after the pause button while the ticker is paused', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { container } = renderBar({ reducedMotion: false });
     const names = () => screen.getAllByRole('button').map((button) => button.textContent);
     const running = names();
-    expect(running.slice(0, 2)).toEqual(['Pause ticker', 'Next result']);
+    expect(running.slice(0, 2)).toEqual(['Pause ticker', 'Reset desk']);
     await user.click(screen.getByRole('button', { name: 'Pause ticker' }));
-    expect(names()).toEqual(['Play ticker', ...running.slice(1)]);
+    expect(names()).toEqual(['Play ticker', 'Next result', ...running.slice(1)]);
     // The toggle keeps one width for both words.
     expect(screen.getByRole('button', { name: 'Play ticker' })).toHaveClass('os-board__toggle');
 
-    // While running, "Next result" steps at once and starts a fresh four seconds.
-    await user.click(screen.getByRole('button', { name: 'Play ticker' }));
+    // While paused, "Next result" steps at once and the ticker stays still.
     await user.click(screen.getByRole('button', { name: 'Next result' }));
     expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
     act(() => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(8000);
     });
     expect(shownLabels(container)[0]).toBe(ITEMS[1]?.label);
+    // Playing again takes the button away and steps every four seconds.
+    await user.click(screen.getByRole('button', { name: 'Play ticker' }));
+    expect(screen.queryByRole('button', { name: 'Next result' })).not.toBeInTheDocument();
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(4000);
     });
     expect(shownLabels(container)[0]).toBe(ITEMS[2]?.label);
   });
@@ -180,10 +183,8 @@ describe('status bar controls', () => {
     renderBar({ reducedMotion: false });
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Pause ticker',
-      'Next result',
       'Reset desk',
-      'Dark',
-      'Light',
+      'Theme',
       'Plain view',
       'Contact',
       'Help',
@@ -192,11 +193,13 @@ describe('status bar controls', () => {
 
   it('reports reset, theme, plain view, contact and help', async () => {
     const user = userEvent.setup();
-    const { props } = renderBar({ theme: 'paper' });
-    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(props.onTheme).toHaveBeenCalledWith('desk');
+    const { props } = renderBar({ themeOpen: true });
+    const theme = screen.getByRole('button', { name: 'Theme' });
+    expect(theme).toHaveAttribute('aria-expanded', 'true');
+    expect(theme).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.queryByRole('button', { name: 'Dark' })).not.toBeInTheDocument();
+    await user.click(theme);
+    expect(props.onThemes).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Reset desk' }));
     expect(props.onReset).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Plain view' }));

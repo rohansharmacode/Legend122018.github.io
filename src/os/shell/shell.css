@@ -1,12 +1,15 @@
 /*
- * Shell styles: the wallpaper, the status bar, the desktop icons, the window chrome,
- * the dock, the Menu (class names os-launch) and Help.
+ * Shell styles: the wallpaper, the status bar, the desktop icons, the window chrome, the tab
+ * strip, the dock, the Menu (class names os-launch), Help, the Theme panel and the toasts.
  * Colour, type, space and motion come from tokens.css and from the desk-only tokens in
  * os.css. Nothing is hard-coded. The colours of the wallpaper art are in wallpaper.svg.
  *
- * Fixed sizes. layout.ts repeats them to guess the workspace size.
- *   status bar 36px. Dock 64px, with 8px under it and 8px over it: an 80px row.
+ * Fixed sizes. layout.ts and wm.ts repeat them.
+ *   status bar 32px. Dock 64px, with 8px under it and 8px over it: an 80px row.
+ *   Tiles: 10px gaps, from x 118 (10px clear of the icon column). Title bar 28px.
  *
+ * Frames are flat and square. Only floating things cast the hard shadow: floating windows,
+ * the Menu, Help, the Theme panel and the toasts.
  * Every surface that carries text is opaque. Text never sits on the wallpaper itself.
  */
 
@@ -27,7 +30,7 @@
   line-height: 1.4;
 }
 
-.os-shell[data-theme='paper'] {
+.os-shell:not([data-theme='desk']) {
   background: var(--bg);
 }
 
@@ -66,16 +69,43 @@
   filter: saturate(0.25) brightness(0.55);
 }
 
-/* Paper: a flat page with the chart lattice only. A 4px mark every 48px. */
-.os-shell[data-theme='paper'] .os-wallpaper svg {
+/* The other themes draw their wallpaper in CSS. */
+.os-shell:not([data-theme='desk']) .os-wallpaper svg {
   display: none;
 }
+
+/* Paper: a flat page with the chart lattice only. A 4px mark every 48px. */
 
 .os-shell[data-theme='paper'] .os-wallpaper {
   background-image:
     linear-gradient(to bottom, transparent 4px, var(--bg) 4px),
     linear-gradient(to right, var(--hatch) 4px, transparent 4px);
   background-size: 48px 48px;
+}
+
+/*
+ * Ledger: ruled paper. A 1px rule every 24px, and two 1px margin lines at x 111 and 115,
+ * beside the desktop icons.
+ */
+.os-shell[data-theme='ledger'] .os-wallpaper {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 111px,
+      var(--down) 111px 112px,
+      transparent 112px 115px,
+      var(--down) 115px 116px,
+      transparent 116px
+    ),
+    linear-gradient(to bottom, transparent 23px, var(--surface-2) 23px);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 100% 24px;
+}
+
+/* Blackout: flat black. */
+.os-shell[data-theme='contrast'] .os-wallpaper {
+  background: var(--bg);
 }
 
 /* Skip to dock: the first Tab stop, out of sight until it has keyboard focus. */
@@ -101,6 +131,7 @@
 
 /* Status bar */
 
+/* A slim, flat bar: 32px, the page colour, one 1px rule under it. Readouts have no box. */
 .os-bar {
   grid-area: bar;
   position: relative;
@@ -108,14 +139,14 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  /* Tight gaps and buttons below 1440px, so every item fits. */
+  /* Tight gaps below 1440px, so every item fits. */
   gap: 6px;
   padding: 0 var(--space-2);
   overflow: hidden;
   background: var(--bg);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 1px solid var(--surface-2);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -128,20 +159,25 @@
   margin: 0;
 }
 
+/* Bar buttons: 24px tall, mono 13px, a 1px frame, square. The frame turns to the accent on hover. */
 .os-bar .btn {
+  box-sizing: border-box;
   min-width: 24px;
+  height: 24px;
   min-height: 24px;
   padding: 0 var(--space-1);
-  border-radius: var(--radius-win);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  font-size: var(--text-xs);
 }
 
-/* Below 1280px the bar text is 13px, so the paused ticker's two buttons fit at 1024. */
-@media (max-width: 1279px) {
-  .os-bar,
-  .os-bar .btn {
-    font-size: var(--text-xs);
-  }
+.os-bar .btn:hover,
+.os-bar .btn[aria-expanded='true'] {
+  border-color: var(--accent);
+}
 
+@media (max-width: 1279px) {
   .os-bar {
     gap: 4px;
   }
@@ -250,20 +286,14 @@
   min-width: 0;
 }
 
-.os-bar__label {
-  margin-right: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-}
 
-/* The clock is the first thing to go when room runs out: it shows from 1520px wide. */
+/* The clock is the first thing to go when room runs out: it shows from 1280px wide. */
 .os-bar__clock {
   display: none;
   color: var(--muted);
 }
 
-@media (min-width: 1520px) {
+@media (min-width: 1280px) {
   .os-bar__clock {
     display: block;
   }
@@ -277,14 +307,6 @@
   color: var(--text);
 }
 
-.os-bar__group {
-  display: flex;
-  align-items: center;
-}
-
-.os-bar__group .btn:last-child {
-  margin-left: -1px;
-}
 
 .os-bar :focus-visible {
   /* The bar clips, so the ring is drawn inside the control. */
@@ -326,7 +348,7 @@
   margin: 0;
 }
 
-/* Desktop icons: a column of 96px cells under the windows. */
+/* Desktop icons: a column of 88px cells under the windows. Seven fit at 1024x768. */
 
 .os-icons {
   position: absolute;
@@ -334,7 +356,7 @@
   left: var(--space-1);
   z-index: 0;
   display: grid;
-  grid-auto-rows: 96px;
+  grid-auto-rows: 88px;
   width: 104px;
   margin: 0;
   padding: 0;
@@ -352,7 +374,7 @@
   justify-items: center;
   gap: 4px;
   width: 104px;
-  height: 96px;
+  height: 88px;
   padding: 0;
   background: none;
   color: var(--text);
@@ -384,7 +406,10 @@
   outline-offset: -2px;
 }
 
-/* Window chrome: opaque, square, a 2px border and a hard shadow. */
+/*
+ * Window chrome: opaque, square and flat. A 2px frame, grey, or the focus colour on the
+ * focused window. That frame is the only focus mark. Only a floating window casts a shadow.
+ */
 
 .os-window {
   position: absolute;
@@ -394,11 +419,18 @@
   background: var(--surface);
   border: 2px solid var(--border);
   border-radius: var(--radius-win);
+}
+
+.os-window[hidden] {
+  display: none;
+}
+
+.os-window[data-place='floating'] {
   box-shadow: var(--shadow-hard);
 }
 
 .os-window[data-focused='true'] {
-  border-color: var(--accent);
+  border-color: var(--frame-focus);
 }
 
 .os-window:focus-visible {
@@ -415,30 +447,33 @@
   height: var(--title-h);
   padding: 0 1px 0 6px;
   background: var(--surface-2);
-  border-bottom: 2px solid var(--border);
-  /* The bevel: one light line inside the top and left edges. */
-  box-shadow: inset 1px 1px 0 var(--bevel-hi);
+  border-bottom: 1px solid var(--border);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
-.os-window[data-focused='true'] .os-window__bar {
-  border-bottom-color: var(--accent);
+.os-window[data-place='full'] .os-window__bar {
+  cursor: default;
 }
 
+/* Titles in the mono, 14px, bold: one face for all the chrome. Muted until focused. */
 .os-window__title {
   min-width: 0;
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-family: var(--font-pixel);
-  font-size: var(--text-lg);
-  font-weight: 400;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.os-window[data-focused='false'] .os-window__title {
+  color: var(--muted);
 }
 
 .os-window__bar .os-chip {
@@ -452,16 +487,6 @@
   margin: 6px 0;
 }
 
-/* The checker on the empty stretch of the focused title bar. 2px squares. */
-.os-window[data-focused='true'] .os-window__fill {
-  background-image: conic-gradient(
-    var(--hatch) 25%,
-    transparent 0 50%,
-    var(--hatch) 0 75%,
-    transparent 0
-  );
-  background-size: 4px 4px;
-}
 
 .os-window__actions {
   display: flex;
@@ -522,8 +547,9 @@
   white-space: nowrap;
 }
 
-/* The tip stays dark in both themes, so its text is the light page colour on paper. */
-.os-shell[data-theme='paper'] .os-tip__text {
+/* The tip stays dark in every theme, so its text is the light page colour on the light ones. */
+.os-shell[data-theme='paper'] .os-tip__text,
+.os-shell[data-theme='ledger'] .os-tip__text {
   color: var(--bg);
 }
 
@@ -611,6 +637,63 @@
   outline-offset: -2px;
 }
 
+/* Only a floating window shows the grip. On the others it shows while it has keyboard focus. */
+.os-window:is(:not([data-place='floating']), [data-max='true']) .os-window__grip:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Tabs: the strip on the last tile when more than four windows are open. */
+.os-tabstrip {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg);
+  scrollbar-width: none;
+}
+
+.os-tabstrip__tab {
+  flex: 0 1 auto;
+  min-width: 48px;
+  max-width: 180px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 2px solid var(--border);
+  border-bottom: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.os-tabstrip__tab:hover {
+  color: var(--text);
+}
+
+.os-tabstrip__tab[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.os-tabstrip__tab[data-focused='true'] {
+  border-color: var(--frame-focus);
+}
+
+.os-tabstrip__tab:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Dock */
 
 .os-dock {
@@ -628,7 +711,6 @@
   padding: 0 var(--space-1);
   background: var(--bg);
   border: 2px solid var(--border);
-  box-shadow: var(--shadow-hard);
 }
 
 .os-dock__slot {
@@ -708,7 +790,7 @@
   width: 12px;
 }
 
-/* Menu: a palette anchored 16px above the dock, centred. */
+/* Menu: a narrow list anchored 16px above the dock, centred. */
 
 .os-launch {
   position: absolute;
@@ -719,8 +801,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: min(560px, calc(100% - 2 * var(--space-2)));
-  max-height: calc(100% - var(--bar-h) - var(--dock-h) - 92px);
+  width: min(480px, calc(100% - 2 * var(--space-2)));
+  max-height: calc(100% - var(--bar-h) - var(--dock-h) - 40px);
   background: var(--surface);
   border: 2px solid var(--accent);
   box-shadow: var(--shadow-hard);
@@ -737,8 +819,7 @@
   gap: var(--space-2);
   padding: 2px 2px 2px var(--space-2);
   background: var(--surface-2);
-  border-bottom: 2px solid var(--border);
-  box-shadow: inset 1px 1px 0 var(--bevel-hi);
+  border-bottom: 1px solid var(--border);
 }
 
 .os-launch__bar .btn,
@@ -798,30 +879,57 @@
 .os-keys ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
+  grid-auto-flow: column;
+  gap: 0 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One row: the icon, the name in mono 14px and the tag on the right in 13px. */
 .os-key {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   width: 100%;
-  min-height: 32px;
-  padding: 0 var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
   background: none;
   color: var(--text);
   border: 0;
+  box-shadow: inset 2px 0 0 transparent;
   font: inherit;
+  font-size: var(--text-sm);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.os-key:hover {
+.os-key__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.os-key__tag {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* The current row: lighter, a 2px accent bar on its left, and the name in the accent. */
+.os-key:hover,
+.os-key:focus-visible,
+.os-key[data-current='true'] {
   background: var(--surface-2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.os-key:hover .os-key__name,
+.os-key:focus-visible .os-key__name,
+.os-key[data-current='true'] .os-key__name {
+  color: var(--accent);
 }
 
 .os-key__art {
@@ -926,20 +1034,152 @@
   list-style: none;
 }
 
-/* Forced colours: no wallpaper and no bevels. Borders take the system colours. */
+/* Theme panel: a small dialog under its button in the top bar. */
+.os-theme {
+  position: absolute;
+  top: calc(var(--bar-h) + var(--space-1));
+  right: var(--space-2);
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 300px;
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-hard);
+  font-family: var(--font-mono);
+}
+
+.os-theme__set {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.os-theme__legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.os-theme__row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.os-theme__row:hover,
+.os-theme__row:has(:checked) {
+  background: var(--surface-2);
+}
+
+.os-theme__row input {
+  margin: 0;
+}
+
+.os-theme__swatches {
+  display: flex;
+  gap: 2px;
+}
+
+.os-theme__swatch {
+  width: 12px;
+  height: 12px;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+.os-theme__swatch--bg {
+  background: var(--bg);
+}
+
+.os-theme__swatch--surface {
+  background: var(--surface);
+}
+
+.os-theme__swatch--accent {
+  background: var(--accent);
+}
+
+.os-theme__swatch--accent-2 {
+  background: var(--accent-2);
+}
+
+.os-theme__text {
+  display: grid;
+  gap: 1px;
+}
+
+.os-theme__label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.os-theme__line {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+.os-theme__close {
+  align-self: flex-end;
+  min-height: 24px;
+  border-radius: 0;
+}
+
+/* Toasts: bottom right, 10px in from the workspace edge, three at most. */
+.os-toasts {
+  position: absolute;
+  right: 10px;
+  bottom: calc(var(--dock-h) + 16px + 10px);
+  z-index: 5;
+  display: grid;
+  gap: var(--space-2);
+  width: min(320px, calc(100% - 20px));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.os-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-hard);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.os-toast__text {
+  flex: 1 1 auto;
+  margin: 0;
+  font-weight: 700;
+}
+
+.os-toast .btn {
+  flex: none;
+  min-height: 24px;
+  border-radius: 0;
+}
+
+/* Forced colours: no wallpaper. Borders take the system colours. */
 @media (forced-colors: active) {
   .os-wallpaper {
     display: none;
-  }
-
-  .os-window__bar,
-  .os-launch__bar,
-  .os-help__bar {
-    box-shadow: none;
-  }
-
-  .os-window[data-focused='true'] .os-window__fill {
-    background-image: none;
   }
 
   .os-dock__run {
@@ -951,6 +1191,15 @@
 @media (prefers-reduced-motion: no-preference) {
   .os-window--new {
     animation: os-window-in var(--dur) var(--ease-out);
+  }
+
+  /* Tiles move to their new places in 180ms. A floating window follows the pointer at once. */
+  .os-window:not([data-place='floating']) {
+    transition:
+      left var(--dur) var(--ease-out),
+      top var(--dur) var(--ease-out),
+      width var(--dur) var(--ease-out),
+      height var(--dur) var(--ease-out);
   }
 
   .os-key,

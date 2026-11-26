@@ -8,7 +8,7 @@
  * AltGr (Ctrl and Alt together) is never a chord, so it still types.
  * "?" opens Help. The shell ignores it while focus is in a text field, so it still types there.
  */
-import { STEP, type Snap } from './wm';
+import { STEP, type Place } from './wm';
 
 export type Mode = 'move' | 'resize';
 
@@ -17,9 +17,11 @@ export type KeyAction =
   | { type: 'help' }
   | { type: 'cycle'; dir: 1 | -1 }
   | { type: 'close' }
+  /** Float the focused tile, or tile the focused floating window. */
+  | { type: 'float' }
   | { type: 'mode'; mode: Mode }
   | { type: 'nudge'; dx: number; dy: number }
-  | { type: 'snap'; snap: Snap }
+  | { type: 'place'; place: Place }
   | { type: 'drop' }
   | { type: 'cancel' }
   /** Tab was pressed in a mode. The mode ends and Tab does its normal work. */
@@ -34,11 +36,11 @@ export interface KeyInput {
   shiftKey: boolean;
 }
 
-const ARROWS: Record<string, { dx: number; dy: number; snap: Snap }> = {
-  ArrowLeft: { dx: -STEP, dy: 0, snap: 'left' },
-  ArrowRight: { dx: STEP, dy: 0, snap: 'right' },
-  ArrowUp: { dx: 0, dy: -STEP, snap: 'max' },
-  ArrowDown: { dx: 0, dy: STEP, snap: 'none' },
+const ARROWS: Record<string, { dx: number; dy: number; place: Place }> = {
+  ArrowLeft: { dx: -STEP, dy: 0, place: 'first' },
+  ArrowRight: { dx: STEP, dy: 0, place: 'last' },
+  ArrowUp: { dx: 0, dy: -STEP, place: 'max' },
+  ArrowDown: { dx: 0, dy: STEP, place: 'restore' },
 };
 
 export function keyAction(event: KeyInput, mode: Mode | null): KeyAction | null {
@@ -56,6 +58,8 @@ export function keyAction(event: KeyInput, mode: Mode | null): KeyAction | null 
         return { type: 'cycle', dir: -1 };
       case 'KeyW':
         return { type: 'close' };
+      case 'KeyT':
+        return { type: 'float' };
       case 'KeyM':
         return { type: 'mode', mode: 'move' };
       case 'KeyR':
@@ -76,8 +80,8 @@ export function keyAction(event: KeyInput, mode: Mode | null): KeyAction | null 
   const arrow = ARROWS[event.key];
   if (arrow) {
     if (event.shiftKey) {
-      // Shift and an arrow snaps, in move mode only.
-      return mode === 'move' ? { type: 'snap', snap: arrow.snap } : null;
+      // Shift and an arrow places the window, in move mode only.
+      return mode === 'move' ? { type: 'place', place: arrow.place } : null;
     }
     return { type: 'nudge', dx: arrow.dx, dy: arrow.dy };
   }
@@ -93,7 +97,8 @@ export function keyAction(event: KeyInput, mode: Mode | null): KeyAction | null 
   }
 }
 
-export const MOVE_HINT = 'Moving. Arrows move, Shift and an arrow snaps, Enter drops, Esc cancels.';
+export const MOVE_HINT =
+  'Moving. Arrows move a floating window or swap a tile with its neighbour. Shift and an arrow: first place, last place, maximise or restore. Enter drops, Esc cancels.';
 export const RESIZE_HINT = 'Resizing. Arrows resize, Enter keeps, Esc cancels.';
 
 export interface Shortcut {
@@ -138,27 +143,33 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   { action: 'Close window', chords: [['Alt', 'W']], buttons: ['Close'] },
   {
+    action: 'Float or tile window',
+    chords: [['Alt', 'T']],
+    note: 'A floating window can be moved and resized freely.',
+    buttons: ['Float window', 'Tile window'],
+  },
+  {
     action: 'Move window',
     chords: [['Alt', 'M']],
-    note: 'Then arrows move by 16 pixels. Enter drops, Esc cancels.',
+    note: 'Then arrows move a floating window by 16 pixels, or swap a tile with its neighbour. Enter drops, Esc cancels.',
     buttons: ['Move window'],
   },
   {
-    action: 'Snap window',
+    action: 'Place window',
     chords: [
       ['Shift', 'Left'],
       ['Shift', 'Right'],
       ['Shift', 'Up'],
       ['Shift', 'Down'],
     ],
-    note: 'In move mode. Left half, right half, maximise, restore.',
-    buttons: ['Snap left', 'Snap right', 'Maximise'],
+    note: 'In move mode. First place, last place, maximise, restore.',
+    buttons: ['Move to first place', 'Maximise'],
     also: 'The same button again restores.',
   },
   {
     action: 'Resize window',
     chords: [['Alt', 'R']],
-    note: 'Then arrows resize by 16 pixels. Enter keeps, Esc cancels.',
+    note: 'Then arrows resize by 16 pixels. A tile floats first. Enter keeps, Esc cancels.',
     buttons: ['Resize window'],
   },
   { action: 'Toggle plain view', chords: [['Alt', 'P']], buttons: ['Plain view'] },
